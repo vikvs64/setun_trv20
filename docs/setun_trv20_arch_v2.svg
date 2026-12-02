@@ -1,0 +1,158 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1720" height="1140" viewBox="0 0 1720 1140">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2c3e50" />
+    </marker>
+    <marker id="arrow_blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1f618d" />
+    </marker>
+  </defs>
+  <text x="860" y="34" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="bold" text-anchor="middle" fill="#1a252f">Структурная схема процессора TRV20 v2 (ПЛИС Artix-7 / Vitis HLS + Совместимость с ЭВМ «Сетунь»)</text>
+  <g>
+    <rect x="35" y="65" width="340" height="215" rx="6" ry="6" fill="#f8f9fa" stroke="#2c3e50" stroke-width="2" />
+    <rect x="35" y="65" width="340" height="30" rx="6" ry="6" fill="#d6eaf8" stroke="#2c3e50" stroke-width="2" />
+    <text x="205" y="85" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1a252f">Память DDR3 / BRAM (AXI4-Master)</text>
+    <text x="47" y="115" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">Интерфейс Vitis HLS: m_axi (32 бита)</text>
+    <text x="47" y="134" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">Физическая ячейка: 1 байт = 5 тритов</text>
+    <text x="47" y="153" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">Машинное слово: 4 байта = 20 тритов</text>
+    <text x="47" y="172" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">Диапазон байта: 0..242 (-121..+121)</text>
+    <text x="47" y="191" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">Теги байта 243..255: NULL, ±INF, NaN</text>
+    <text x="47" y="210" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">Адресное пространство: 20 тритов (~13.9 ГБ)</text>
+    <text x="47" y="229" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">Сегмент «Сетуни»: 243 слова от S_BASE</text>
+  </g>
+  <g>
+    <rect x="35" y="335" width="340" height="155" rx="6" ry="6" fill="#fef9e7" stroke="#2c3e50" stroke-width="2" />
+    <rect x="35" y="335" width="340" height="30" rx="6" ry="6" fill="#fcf3cf" stroke="#2c3e50" stroke-width="2" />
+    <text x="205" y="355" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1a252f">Аппаратный LUT-кодек (0 тактов)</text>
+    <text x="47" y="385" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">Упаковщик / Распаковщик трайтов:</text>
+    <text x="47" y="404" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833"> • Память (32 бита) &lt;-&gt; Ядро (20 тритов)</text>
+    <text x="47" y="423" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833"> • Полное распараллеливание в Vitis HLS</text>
+    <text x="47" y="442" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833"> • Выделение тегов: TAG_VALID / ERR / NAN</text>
+    <text x="47" y="461" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833"> • Прямой байтовый доступ для Linux</text>
+  </g>
+  <g>
+    <rect x="435" y="65" width="370" height="145" rx="6" ry="6" fill="#f8f9fa" stroke="#2c3e50" stroke-width="2" />
+    <rect x="435" y="65" width="370" height="30" rx="6" ry="6" fill="#e8daef" stroke="#2c3e50" stroke-width="2" />
+    <text x="620" y="85" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1a252f">Счётчик команд (PC) и Указатель слота</text>
+    <text x="447" y="115" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">PC [19:0]   : 20 тритов (адрес слова в ОЗУ)</text>
+    <text x="447" y="134" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">SLOT [0]    : 1 бит (0=верх, 1=низ слова)</text>
+    <text x="447" y="153" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">Шаг Сетуни  : переключает слот 0 -&gt; 1</text>
+    <text x="447" y="172" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">Шаг TRV20   : PC = PC + 1 (слово 20 трит)</text>
+  </g>
+  <g>
+    <rect x="435" y="255" width="370" height="285" rx="6" ry="6" fill="#f4f6f7" stroke="#2c3e50" stroke-width="2" />
+    <rect x="435" y="255" width="370" height="30" rx="6" ry="6" fill="#d5dbdb" stroke="#2c3e50" stroke-width="2" />
+    <text x="620" y="275" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1a252f">Гибридный декодер (Сетунь + TRV20)</text>
+    <text x="447" y="305" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">Регистр команды «Сетуни» K [8:0] (внутри слота)</text>
+    <text x="447" y="324" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">Проверка старшего трита слота [19] или [9]:</text>
+    <text x="447" y="343" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">-------------------------------------------</text>
+    <text x="447" y="362" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">1) ТРИТ == 0 -&gt; Режим «СЕТУНЬ» (1958):</text>
+    <text x="447" y="381" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">   • Две 9-тритные команды в одном слове</text>
+    <text x="447" y="400" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">   • [8:4] Адрес A (-121..+121)</text>
+    <text x="447" y="419" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">   • [3:1] Опкод (24 команды Брусенцова)</text>
+    <text x="447" y="438" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">   • [0]   Индекс M (-F, 0, +F)</text>
+    <text x="447" y="457" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">2) ТРИТ != 0 -&gt; Режим «TRV20» (RISC):</text>
+    <text x="447" y="476" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">   • Одна 20-тритная инструкция (R/I/S/B/U)</text>
+    <text x="447" y="495" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">   • Доступ к 27 регистрам и 3 парам B+I</text>
+  </g>
+  <g>
+    <rect x="865" y="65" width="420" height="475" rx="6" ry="6" fill="#ffffff" stroke="#2c3e50" stroke-width="2" />
+    <rect x="865" y="65" width="420" height="30" rx="6" ry="6" fill="#abebc6" stroke="#2c3e50" stroke-width="2" />
+    <text x="1075" y="85" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1a252f">Регистровый файл (27 x 20 тритов)</text>
+    <text x="877" y="115" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">Хранение: 32 бита (упаковано) | ARRAY_PARTITION</text>
+    <text x="877" y="134" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">t0  (---) : Аппаратный НОЛЬ (0)</text>
+    <text x="877" y="267" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">t6..t8    : ra (возврат), sp (стек), gp</text>
+    <text x="877" y="381" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">t15..t26  : 12 рабочих регистров (a0..a7, s0..s3)</text>
+    <text x="877" y="400" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">------------------------------------------------</text>
+    <text x="877" y="419" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">Служебный флаг Сетуни: ω (знак: -, 0, +)</text>
+  </g>
+  <g>
+    <rect x="875" y="132" width="400" height="118" rx="4" ry="4" fill="#fef5e7" stroke="#d68910" stroke-width="1.5" stroke-dasharray="4,2" />
+    <text x="1267" y="146" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="end" fill="#9c640c">Исторические регистры ЭВМ «Сетунь» (1958)</text>
+    <text x="885" y="154" font-family="Consolas, monospace" font-size="12" font-weight="bold" fill="#7e5109">t1 (--0) = S [17:0]   : Главный сумматор (18 трит)</text>
+    <text x="885" y="173" font-family="Consolas, monospace" font-size="12" font-weight="bold" fill="#7e5109">t2 (--+) = R [17:0]   : Регистр множителя (18 трит)</text>
+    <text x="885" y="192" font-family="Consolas, monospace" font-size="12" font-weight="bold" fill="#7e5109">t3 (-0-) = F [4:0]    : Индексный регистр (5 трит)</text>
+    <text x="885" y="211" font-family="Consolas, monospace" font-size="12" font-weight="bold" fill="#7e5109">t4 (-00) = S_BASE[19:0]: База сегмента ОЗУ Сетуни</text>
+    <text x="885" y="230" font-family="Consolas, monospace" font-size="12" font-weight="bold" fill="#7e5109">t5 (-0+) = S_LINK[19:0]: Адрес возврата (аналог C)</text>
+  </g>
+  <g>
+    <rect x="875" y="275" width="400" height="102" rx="4" ry="4" fill="#ebf5fb" stroke="#2874a6" stroke-width="1.5" stroke-dasharray="4,2" />
+    <text x="1267" y="289" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="end" fill="#1b4f72">3 пары Base + Index (2D-массивы / Матрицы)</text>
+    <text x="885" y="297" font-family="Consolas, monospace" font-size="12" font-weight="bold" fill="#154360">Пара (-): B- (t9)  + I- (t10) [20 + 20 тритов]</text>
+    <text x="885" y="316" font-family="Consolas, monospace" font-size="12" font-weight="bold" fill="#154360">Пара (0): B0 (t11) + I0 (t12) [20 + 20 тритов]</text>
+    <text x="885" y="335" font-family="Consolas, monospace" font-size="12" font-weight="bold" fill="#154360">Пара (+): B+ (t13) + I+ (t14) [20 + 20 тритов]</text>
+    <text x="885" y="354" font-family="Consolas, monospace" font-size="12" font-weight="bold" fill="#154360">Поддержка автоинкремента: Index = Index ± Offset</text>
+  </g>
+  <g>
+    <rect x="1345" y="65" width="340" height="235" rx="6" ry="6" fill="#fdedec" stroke="#2c3e50" stroke-width="2" />
+    <rect x="1345" y="65" width="340" height="30" rx="6" ry="6" fill="#f5b7b1" stroke="#2c3e50" stroke-width="2" />
+    <text x="1515" y="85" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1a252f">Троичное АЛУ (20 / 18 тритов)</text>
+    <text x="1357" y="115" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">Входы: Операнд A, Операнд B (20 трит)</text>
+    <text x="1357" y="134" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">Режим Сетуни: маска [17:0] (18 трит)</text>
+    <text x="1357" y="153" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">Операции:</text>
+    <text x="1357" y="172" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833"> • ADD / SUB (инверсия без +1)</text>
+    <text x="1357" y="191" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833"> • INV (смена знака за 0 тактов)</text>
+    <text x="1357" y="210" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833"> • MIN / MAX / XOR3 (логика)</text>
+    <text x="1357" y="229" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833"> • SHL / SHR (сдвиг на 1, 3, 9)</text>
+    <text x="1357" y="248" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">Выход: Результат + признак ω (-,0,+)</text>
+  </g>
+  <g>
+    <rect x="1345" y="340" width="340" height="200" rx="6" ry="6" fill="#ebf5fb" stroke="#1f618d" stroke-width="2" />
+    <rect x="1345" y="340" width="340" height="30" rx="6" ry="6" fill="#aed6f1" stroke="#1f618d" stroke-width="2" />
+    <text x="1515" y="360" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1a252f">Вычислитель адреса (AGU)</text>
+    <text x="1357" y="390" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">1. Режим «Сетунь»:</text>
+    <text x="1357" y="409" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">   Addr = S_BASE(t4) + A[4:0] ± F(t3)</text>
+    <text x="1357" y="428" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">2. Режим «TRV20» (3 пары B+I):</text>
+    <text x="1357" y="447" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">   Addr = Base[pair] + Index[pair] + Off</text>
+    <text x="1357" y="466" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">3. Аппаратный автоинкремент:</text>
+    <text x="1357" y="485" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">   Index_new = Index ± Offset</text>
+    <text x="1357" y="504" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">   (шаг по строке/столбцу матрицы)</text>
+  </g>
+  <g>
+    <rect x="1345" y="580" width="340" height="155" rx="6" ry="6" fill="#f4ecf7" stroke="#2c3e50" stroke-width="2" />
+    <rect x="1345" y="580" width="340" height="30" rx="6" ry="6" fill="#d2b4de" stroke="#2c3e50" stroke-width="2" />
+    <text x="1515" y="600" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1a252f">Сопроцессор TFloat20 (Опция)</text>
+    <text x="1357" y="630" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">Формат (32 бита = 20 тритов):</text>
+    <text x="1357" y="649" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833"> • Порядок: 5 тритов (1 байт, 10^±57)</text>
+    <text x="1357" y="668" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833"> • Мантисса: 15 тритов (3 байта)</text>
+    <text x="1357" y="687" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">Округление: отбрасывание хвоста</text>
+    <text x="1357" y="706" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">Сдвиг: 3 каскада (1, 3, 9 тритов)</text>
+  </g>
+  <g>
+    <rect x="35" y="580" width="1250" height="155" rx="6" ry="6" fill="#ffffff" stroke="#7f8c8d" stroke-width="2" />
+    <rect x="35" y="580" width="1250" height="30" rx="6" ry="6" fill="#eaeded" stroke="#7f8c8d" stroke-width="2" />
+    <text x="660" y="600" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1a252f">Архитектурная памятка (ПЛИС Artix-7 100T / Kintex-7 325T + Vitis HLS)</text>
+    <text x="47" y="630" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">1. ПЛОТНАЯ УПАКОВКА: В DDR3, кэше и регистрах хранятся 32-битные слова (4 трайта по 5 тритов). Внутренний LUT-кодек разворачивает их в 20 тритов за 0 тактов.</text>
+    <text x="47" y="649" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">2. ИСТОРИЧЕСКАЯ СОВМЕСТИМОСТЬ: Регистры «Сетуни» (S, R, F, S_BASE, S_LINK) являются прямыми псевдонимами регистров t1..t5 — пересылки данных между режимами не нужны.</text>
+    <text x="47" y="668" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">3. МАТРИЧНЫЕ ВЫЧИСЛЕНИЯ: Три пары регистров (B-/I-, B0/I0, B+/I+) с автоинкрементом в AGU позволяют обходить 2D-массивы без затрат тактов АЛУ на расчёт адресов.</text>
+    <text x="47" y="687" font-family="Consolas, monospace" font-size="12.5" fill="#1c2833">4. ПУТЬ К LINUX/UBUNTU: Прямой байтовый доступ через AXI4-Master позволяет ядру Linux работать со стандартными байтовыми файловыми системами и сетевыми пакетами.</text>
+  </g>
+  <polyline points="215,280 215,335" fill="none" stroke="#2c3e50" stroke-width="2.2" marker-end="url(#arrow)" />
+  <text x="225" y="312" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="bold" fill="#2c3e50">32 бита (AXI)</text>
+  <polyline points="185,335 185,280" fill="none" stroke="#2c3e50" stroke-width="2.2" marker-end="url(#arrow)" />
+  <polyline points="375,395 435,395" fill="none" stroke="#2c3e50" stroke-width="2.2" marker-end="url(#arrow)" />
+  <text x="382" y="385" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="bold" fill="#2c3e50">20 трит</text>
+  <polyline points="435,135 375,135" fill="none" stroke="#2c3e50" stroke-width="2.2" marker-end="url(#arrow)" />
+  <text x="380" y="125" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="bold" fill="#2c3e50">Адрес PC</text>
+  <polyline points="620,210 620,255" fill="none" stroke="#2c3e50" stroke-width="2.2" marker-end="url(#arrow)" />
+  <text x="630" y="238" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="bold" fill="#2c3e50">Слот 0/1</text>
+  <polyline points="805,325 865,325" fill="none" stroke="#2c3e50" stroke-width="2.2" marker-end="url(#arrow)" />
+  <text x="808" y="315" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="bold" fill="#2c3e50">rs1, rs2, B/I</text>
+  <polyline points="1285,145 1345,145" fill="none" stroke="#2c3e50" stroke-width="2.2" marker-end="url(#arrow)" />
+  <text x="1288" y="135" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="bold" fill="#2c3e50">Операнд A</text>
+  <polyline points="1285,205 1345,205" fill="none" stroke="#2c3e50" stroke-width="2.2" marker-end="url(#arrow)" />
+  <text x="1288" y="195" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="bold" fill="#2c3e50">Операнд B</text>
+  <polyline points="1515,300 1515,322 1310,322 1310,265 1285,265" fill="none" stroke="#c0392b" stroke-width="2.2" marker-end="url(#arrow)" />
+  <text x="1345" y="315" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="bold" fill="#c0392b">Результат + ω</text>
+  <polyline points="1285,385 1345,385" fill="none" stroke="#1f618d" stroke-width="2.2" marker-end="url(#arrow_blue)" />
+  <text x="1287" y="375" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="bold" fill="#1f618d">Base + Index</text>
+  <polyline points="805,515 1345,515" fill="none" stroke="#1f618d" stroke-width="2.2" marker-end="url(#arrow_blue)" />
+  <text x="930" y="507" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="bold" fill="#1f618d">Offset + Режим автоинкремента (0 / + / -)</text>
+  <polyline points="1345,445 1315,445 1315,350 1275,350" fill="none" stroke="#1f618d" stroke-width="2.2" marker-end="url(#arrow_blue)" stroke-dasharray="6,4" />
+  <text x="1288" y="462" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="bold" fill="#1f618d">Index ± Off</text>
+  <polyline points="1515,540 1515,562 245,562 245,490" fill="none" stroke="#2c3e50" stroke-width="2.2" marker-end="url(#arrow)" />
+  <text x="780" y="555" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="bold" fill="#2c3e50">Физический адрес данных (20 тритов)</text>
+  <polyline points="1640,300 1640,580" fill="none" stroke="#2c3e50" stroke-width="2.2" marker-end="url(#arrow)" stroke-dasharray="6,4" />
+  <text x="1648" y="440" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="bold" fill="#2c3e50">FPU</text>
+</svg>
