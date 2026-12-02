@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+set -e
+
+BASE_DIR="$HOME/work/setun_trv20"
+echo "Создание структуры проекта в $BASE_DIR..."
+
+mkdir -p "$BASE_DIR"/{docs,sandbox/{hls_proj,vivado_proj}}
+mkdir -p "$BASE_DIR"/hw/{hls/{include,src,tb,scripts},rtl,vivado/{bd,constraints,scripts},sim}
+mkdir -p "$BASE_DIR"/sw/{tools,firmware,forth,os}
+
+# 1. .gitignore (изоляция песочницы и мусора Xilinx)
+cat << 'EOF' > "$BASE_DIR/.gitignore"
+sandbox/
+.Xil/
+*.jou
+*.log
+*.str
+*.pb
+*.wdb
+__pycache__/
+*.pyc
+.DS_Store
+EOF
+
+# 2. Makefile (единая точка входа с выбором BOARD или PART)
+cat << 'EOF' > "$BASE_DIR/Makefile"
+# Поддерживаемые платы по умолчанию: artix100t, artix50t, kintex325t
+# Можно переопределить точный чип: make hls PART=xc7a100tfgg484-1
+BOARD ?= artix100t
+
+ifeq ($(BOARD),artix100t)
+	PART ?= xc7a100tcsg324-1
+	CLK_PERIOD ?= 10
+else ifeq ($(BOARD),artix50t)
+	PART ?= xc7a50tcsg324-1
+	CLK_PERIOD ?= 10
+else ifeq ($(BOARD),kintex325t)
+	PART ?= xc7k325tffg900-2
+	CLK_PERIOD ?= 6.66
+else
+	$(error Неизвестная плата BOARD=$(BOARD). Используйте artix100t, artix50t, kintex325t или задайте PART=...)
+endif
+
+export BOARD PART CLK_PERIOD
+
+.PHONY: all hls vivado save-bd clean
+
+all: hls vivado
+
+hls:
+	mkdir -p sandbox/hls_proj
+	cd sandbox/hls_proj && vitis_hls -f ../../hw/hls/scripts/run_hls.tcl
+
+vivado:
+	mkdir -p sandbox/vivado_proj
+	cd sandbox/vivado_proj && vivado -mode batch -source ../../hw/vivado/scripts/build_proj.tcl
+
+save-bd:
+	cd sandbox/vivado_proj && vivado -mode batch -source ../../hw/vivado/scripts/save_bd.tcl
+
+clean:
+	rm -rf sandbox/hls_proj/* sandbox/vivado_proj/*
+EOF
+
+# 3. Скрипт Vitis HLS (подхватывает PART и CLK_PERIOD из окружения)
+cat << 'EOF' > "$BASE_DIR/hw/hls/scripts/run_hls.tcl"
+set part_name [expr {[info exists ::env(PART)] ? $::env(PART) : "xc7a100tcsg324-1"}]
+set clk_per   [expr {[info exists ::env(CLK_PERIOD)] ? $::env(CLK_PERIOD) : "10"}]
+set hls_root  [file normalize [file dirname [info script]]/..]
+
+puts "=== Vitis HLS Build: PART=$part_name, CLK=${clk_per}ns ==="
+
+open_project -reset trv20_hls_prj
+set_top trv20_core_hls
+
+foreach f [glob -nocomplain "$hls_root/src/*.cpp"] {
+    add_files $f -cflags "-I$hls_root/include"
+}
+foreach f [glob -nocomplain "$hls_root/tb/*.cpp"] {
+    add_files -tb $f -cflags "-I$hls_root/include"
+}
+
+open_solution -reset "sol_${part_name}"
+set_part $part_name
+create_clock -period $clk_per -name default
+
+if {[llength [glob -nocomplain "$hls_root/tb/*.cpp"]] > 0} {
+    csim_design
+}
+csynth_design
+export_design -format ip_catalog -output "$hls_root/../../sandbox/hls_proj/trv20_ip.zip"
+exit
+EOF
+
+# 4. Скрипт развёртывания проекта Vivado в песочнице
+cat << 'EOF' > "$BASE_DIR/hw/vivado/scripts/build_proj.tcl"
+set board_name [expr {[info exists ::env(BOARD)] ? $::env(BOARD) : "artix100t"}]
+set part_name  [expr {[info exists ::env(PART)]  ? $::env(PART)  : "xc7a100tcsg324-1"}]
+set viv_root   [file normalize [file dirname [info script]]/..]
+set repo_root  [file normalize "$viv_root/../.."]
+
+puts "=== Vivado Sandbox Build: BOARD=$board_name, PART=$part_name ==="
+
+create_project -force trv20_soc . -part $part_name
+
+# Подключение IP-каталога из Vitis HLS
+set_property ip_repo_paths "$repo_root/sandbox/hls_proj" [current_project]
+update_ip_catalog
+
+# Добавление RTL-файлов (SystemVerilog / Verilog)
+set rtl_files [glob -nocomplain "$repo_root/hw/rtl/*.sv" "$repo_root/hw/rtl/*.v"]
+if {[llength $rtl_files] > 0} {
+    add_files -norecurse $rtl_files
+}
+
+# Добавление файла ограничений (.xdc) под выбранную плату
+set xdc_file "$viv_root/constraints/${board_name}.xdc"
+if {[file exists $xdc_file]} {
+    add_files -fileset constrs_1 -norecurse $xdc_file
+} else {
+    puts "WARNING: Файл ограничений $xdc_file не найден!"
+}
+
+# Восстановление Block Design из Tcl, если он уже сохранён в репозитории
+set bd_tcl "$viv_root/bd/system_bd.tcl"
+if {[file exists $bd_tcl]} {
+    source $bd_tcl
+    make_wrapper -files [get_files system.bd] -top
+    add_files -norecurse "./trv20_soc.gen/sources_1/bd/system/hdl/system_wrapper.v"
+} else {
+    puts "INFO: Файл $bd_tcl ещё не создан. Создайте BD в GUI и выполните make save-bd."
+}
+exit
+EOF
+
+# 5. Скрипт сохранения Block Design из песочницы обратно в Git
+cat << 'EOF' > "$BASE_DIR/hw/vivado/scripts/save_bd.tcl"
+set viv_root [file normalize [file dirname [info script]]/..]
+open_project ./trv20_soc.xpr
+open_bd_design [get_files *.bd]
+write_bd_tcl -force "$viv_root/bd/system_bd.tcl"
+puts "=== Block Design сохранён в hw/vivado/bd/system_bd.tcl ==="
+exit
+EOF
+
+# 6. Заготовки файлов ограничений (.xdc) под все три твои платы
+for b in artix100t artix50t kintex325t; do
+    echo "# Constraints (pins & clocks) for $b" > "$BASE_DIR/hw/vivado/constraints/${b}.xdc"
+done
+
+# Инициализация Git-репозитория
+cd "$BASE_DIR"
+if [ ! -d ".git" ]; then
+    git init -q
+fi
+
+echo "Готово! Структура создана в $BASE_DIR"
+
