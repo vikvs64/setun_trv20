@@ -3,7 +3,6 @@
 #include "trv20_types.hpp"
 tword_t unpack_word(pword_t raw);
 pword_t pack_word(const tword_t &w);
-int32_t trits_to_int_N(const trit_t *arr, int n);
-void int_to_trits_N(int32_t val, trit_t *arr, int n);
+int32_t trits_to_int_slice(ap_uint<40> bits, int start, int len);
+ap_uint<40> int_to_trits_slice(int32_t val, int len);
 #endif
-

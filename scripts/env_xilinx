@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+unset BOARD PART CLK_PERIOD
+VER="${1:-2022.2}"
+
+for tool in Vivado Vitis Vitis_HLS; do
+    [ -f "/opt/Xilinx/$tool/$VER/settings64.sh" ] && source "/opt/Xilinx/$tool/$VER/settings64.sh"
+done
+echo "Xilinx $VER env activated"
+
