@@ -118,7 +118,7 @@ make clean
 ## Дорожная карта
 
 * [x] **v0.1:** Спецификация архитектуры `TRV20 (Rev 0.2)`, векторная схема, модульное C++ ядро для Vitis HLS и прохождение C-Simulation (`CSim done with 0 errors`).
-* [ ] **v0.2:** Полный синтез `TRV20-Base` под **Artix-7 100T**, подключение к **Vivado Block Design** (MIG DDR3, AXI UARTLite, AXI GPIO) и запуск на реальной плате.
+* [x] **v0.2:** Полный синтез `TRV20-Base` под **Artix-7 100T**, подключение к **Vivado Block Design** (MIG DDR3, AXI UARTLite, AXI GPIO) и запуск на реальной плате.
 * [ ] **v0.3:** Макроассемблер на Python (`sw/tools/trv20_asm.py`) и интерактивная среда **троичного Forth / ДССП** в Boot ROM.
 * [ ] **v0.4:** Расширение профиля **`TRV20-Unix`** (уровни привилегий `M/S/U`, атомарные операции `LR/SC`, страничный MMU и портирование ядра Linux).
 
