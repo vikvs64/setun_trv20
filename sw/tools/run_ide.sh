@@ -1,2 +1,3 @@
 #!/usr/bin/env bash
-cd "$(dirname "$0")/ide" && exec ./trv20_ide.py
+SW_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+PYTHONPATH="$SW_DIR" exec python3 -c "from toolchain.web.server import run_server; run_server()"

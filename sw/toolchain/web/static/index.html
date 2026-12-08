@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>TRV20 / Сетунь — Toolchain & Web IDE</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="toolbar">
+  <strong style="font-size:15px; color:#38bdf8;">TRV20 / Сетунь IDE</strong>
+  <input type="file" id="file-picker" accept=".asm,.s,.txt" style="display:none" onchange="openAsmFile(event)">
+  <button onclick="document.getElementById('file-picker').click()">📂 Открыть .asm</button>
+  <span id="cur-file" class="file-badge">monitor.asm</span>
+  <button class="green" onclick="loadCode()">⚙ Компиляция</button>
+  <button style="background:#64748b;" onclick="resetCpu()">🔄 Reset</button>
+  <button onclick="step(1)">⏭ Шаг (1)</button>
+  <button onclick="step(20)">⏩ Шаг (20)</button>
+  <button class="amber" onclick="step(500)">▶ Пуск (500)</button>
+  <span id="status" class="status-text">Готов к работе</span>
+</div>
+
+<div class="main-grid">
+  <!-- ЛЕВАЯ КОЛОНКА: ASM / Listing / DisAssembler + LED / UART -->
+  <div class="left-col">
+    <div class="panel" id="left-top" style="flex: 1.15; min-height: 100px;">
+      <div class="tabs">
+        <div class="tab active" id="tab-asm" onclick="switchTab('asm')">ASM (Редактор)</div>
+        <div class="tab" id="tab-lst" onclick="switchTab('lst')">Listing (Машинный код)</div>
+        <div class="tab" id="tab-dis" onclick="switchTab('dis')">DisAssembler</div>
+      </div>
+      <textarea id="editor" spellcheck="false"></textarea>
+      <div class="lst" id="listing"></div>
+      <div class="lst" id="disasm"></div>
+    </div>
+
+    <div class="resizer" id="resizer-left" style="margin: 6px 0;"></div>
+
+    <div class="panel" id="left-bot" style="flex: 0.85; min-height: 120px;">
+      <div class="leds">
+        <span>LED платы (PZ-A7100-KFB):</span>
+        <div class="led" id="led-4"></div><div class="led" id="led-3"></div>
+        <div class="led" id="led-2"></div><div class="led" id="led-1"></div><div class="led" id="led-0"></div>
+      </div>
+      <h3>UART Терминал (115200 8N1)</h3>
+      <div class="term" id="term"></div>
+    </div>
+  </div>
+
+  <!-- ПРАВАЯ КОЛОНКА: CPU TRV20 / Memory + Системная консоль -->
+  <div class="panel">
+    <div id="right-top" style="flex: 1.15; display: flex; flex-direction: column; min-height: 110px;">
+      <div class="tabs">
+        <div class="tab active" id="rtab-cpu" onclick="switchRightTab('cpu')">CPU TRV20</div>
+        <div class="tab" id="rtab-mem" onclick="switchRightTab('mem')">Memory</div>
+      </div>
+
+      <div id="view-cpu" style="display: flex; flex-direction: column; flex: 1; min-height: 0;">
+        <div class="arch-box">
+          <div class="blk" id="blk-mem"><strong>BRAM / AXI</strong><br>4 трайта</div>
+          <div class="blk" id="blk-mmio"><strong>MMIO 3×6</strong><br>UART / GPIO</div>
+          <div class="blk" id="blk-decoder"><strong>Декодер</strong><br>2 слота</div>
+          <div class="blk" id="blk-alu"><strong>АЛУ / AGU</strong><br>20 трит</div>
+        </div>
+
+        <div class="status-bar">
+          <span>PC: <strong id="r-pc">0.0</strong></span>
+          <span>ω: <strong id="r-omega" style="color:#f59e0b;">0</strong></span>
+          <span>Стек: <span id="r-stack">[]</span></span>
+          <span id="r-strits" style="color:#a78bfa;">00000_00000_00000_00000</span>
+        </div>
+
+        <h3>Регистровый файл (27 регистров: t0 – t26)</h3>
+        <div class="reg-grid" id="reg-grid" style="flex: 1;"></div>
+      </div>
+
+      <div id="view-mem" style="display: none; flex-direction: column; flex: 1; min-height: 0;">
+        <div class="mem-header">
+          <span>Адрес | Hex (4 трайта) | Троичный код (20 тритов) | Знач. (18т)</span>
+          <span style="color:#10b981;">■ Изменено</span>
+        </div>
+        <div class="lst" id="mem-view" style="display: block; flex: 1; font-size: 11px;"></div>
+      </div>
+    </div>
+
+    <div class="resizer" id="resizer-right" style="margin: 6px 0;"></div>
+
+    <div id="right-bot" style="flex: 0.85; display: flex; flex-direction: column; min-height: 60px;">
+      <h3>Системная консоль</h3>
+      <textarea id="rx-input" class="console-in" placeholder="Введите команду монитора и нажмите Enter (Shift+Enter — новая строка для массива)..." onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault(); sendUart();}"></textarea>
+    </div>
+  </div>
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>

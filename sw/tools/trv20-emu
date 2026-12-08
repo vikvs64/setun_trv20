@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+import os, sys, argparse
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+from toolchain.asm.assembler import assemble
+from toolchain.emu.cpu import Trv20Cpu
+from toolchain.emu.mmio import MmioController
+from toolchain.core.ternary import int_to_trits, pack_word_from_trits
+
+ap = argparse.ArgumentParser(description="TRV20 / Setun CLI Emulator")
+ap.add_argument("src", help="Входной .asm файл")
+ap.add_argument("--input", default="", help="Строка команд для UART")
+ap.add_argument("--steps", type=int, default=50000, help="Лимит тактов")
+args = ap.parse_args()
+
+with open(args.src, encoding="utf-8") as f:
+    mem, _, err = assemble(f.readlines())
+if err:
+    print(err, file=sys.stderr)
+    sys.exit(1)
+
+mmio = MmioController(rx_seed=args.input, interactive=(args.input == ""))
+cpu = Trv20Cpu(mem, mmio=mmio)
+for _ in range(args.steps):
+    if not cpu.step():
+        break
+print(f"\n[EMU STOP] S={cpu.s} (0x{pack_word_from_trits(int_to_trits(cpu.s, 20)):08X})")
