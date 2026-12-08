@@ -101,16 +101,12 @@ def assemble(lines):
         mem[addr] = word
         listing[addr] = desc
 
-
     def flush_slot():
-        nonlocal pc, slot, pending_slot0
-        if slot == 1 and pending_slot0 is not None:
-            nop = encode_setun_slot("NOP", 0, 0)
-            w = pack_word_from_trits(nop + pending_slot0[0])
-            parsed_items.append(("WORD", pc, w, f"{pending_slot0[1]}  |  NOP (auto-pad)"))
+        nonlocal pc, slot
+        if slot == 1:
+            parsed_items.append(("INST", pc, 1, "NOP", "0", 0, "NOP (auto-pad)"))
             pc += 1
             slot = 0
-            pending_slot0 = None
 
     # Проход 1: сбор меток и разбор инструкций
     for raw_line in lines:

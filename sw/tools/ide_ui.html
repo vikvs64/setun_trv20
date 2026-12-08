@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>TRV20 / Сетунь — Web IDE и Отладчик</title>
+<style>
+  body { font-family: 'DejaVu Sans', sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 10px; box-sizing: border-box; height: 100vh; display: flex; flex-direction: column; }
+  .toolbar { display: flex; gap: 10px; align-items: center; background: #1e293b; padding: 8px 14px; border-radius: 8px; margin-bottom: 10px; flex-shrink: 0; }
+  button { background: #3b82f6; color: white; border: none; padding: 6px 12px; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 12px; }
+  button:hover { background: #2563eb; }
+  button.green { background: #10b981; }
+  button.amber { background: #f59e0b; color: #0f172a; }
+  .main-grid { display: grid; grid-template-columns: 1.05fr 1fr; gap: 10px; flex: 1; min-height: 0; }
+  .left-col { display: flex; flex-direction: column; gap: 0; min-height: 0; height: 100%; }
+  .panel { background: #1e293b; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; min-height: 0; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 8px; border-bottom: 1px solid #334155; padding-bottom: 6px; }
+  .tab { background: #0f172a; color: #94a3b8; padding: 5px 14px; border-radius: 5px; cursor: pointer; font-size: 12px; font-weight: bold; }
+  .tab.active { background: #3b82f6; color: #ffffff; }
+  textarea { flex: 1; background: #0f172a; color: #38bdf8; border: 1px solid #334155; border-radius: 6px; padding: 8px; font-family: monospace; font-size: 13px; resize: none; }
+  .lst { flex: 1; overflow-y: auto; background: #0f172a; font-family: monospace; font-size: 12px; padding: 8px; border-radius: 6px; border: 1px solid #334155; display: none; }
+  .lst div { padding: 2px 4px; }
+  .lst div.cur { background: #1d4ed8; color: white; border-radius: 3px; }
+  .leds { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 12px; color: #cbd5e1; }
+  .led { width: 15px; height: 15px; border-radius: 50%; background: #334155; border: 1px solid #475569; }
+  .led.on { background: #38bdf8; box-shadow: 0 0 8px #38bdf8; }
+  .term { flex: 1; background: #020617; color: #4ade80; font-family: monospace; font-size: 13px; padding: 8px; border-radius: 6px; overflow-y: auto; white-space: pre-wrap; border: 1px solid #334155; }
+  h3 { margin: 0 0 8px 0; font-size: 13px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; }
+  .arch-box { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 8px; flex-shrink: 0; }
+  .blk { background: #0f172a; border: 2px solid #334155; border-radius: 6px; padding: 6px; text-align: center; font-size: 11px; }
+  .blk.active { border-color: #10b981; background: #064e3b; box-shadow: 0 0 8px #10b98188; }
+  .status-bar { display: flex; justify-content: space-between; background: #0f172a; padding: 7px 10px; border-radius: 6px; font-family: monospace; font-size: 12px; margin-bottom: 8px; border: 1px solid #334155; flex-shrink: 0; }
+  .reg-grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; align-content: start; background: #0f172a; padding: 8px; border-radius: 6px; border: 1px solid #334155; font-family: monospace; font-size: 11px; }
+  .reg-item { background: #1e293b; padding: 4px 6px; border-radius: 4px; display: flex; justify-content: space-between; border-left: 3px solid #334155; }
+  .reg-item.setun { border-left-color: #f59e0b; }
+  .reg-item.arr { border-left-color: #8b5cf6; }
+  .resizer { height: 6px; cursor: row-resize; background: #334155; border-radius: 3px; margin: 2px 0; flex-shrink: 0; transition: background 0.15s; }
+  .resizer:hover, .resizer.dragging { background: #3b82f6; }
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <strong style="font-size:15px; color:#38bdf8;">TRV20 / Сетунь IDE</strong>
+  <button class="green" onclick="loadCode()">⚙ Собрать и загрузить</button>
+  <button onclick="step(1)">⏭ Шаг (1)</button>
+  <button onclick="step(20)">⏩ Шаг (20)</button>
+  <button class="amber" onclick="step(500)">▶ Пуск (500)</button>
+  <span id="status" style="margin-left:auto; font-size:12px; color:#94a3b8;">Готов к работе</span>
+</div>
+
+<div class="main-grid">
+  <!-- ЛЕВАЯ КОЛОНКА: Вкладки ASM/Listing сверху + LED/UART вывод снизу -->
+  <div class="left-col">
+    <div class="panel" id="left-top" style="flex: 1.15; min-height: 100px;">
+      <div class="tabs">
+        <div class="tab active" id="tab-asm" onclick="switchTab('asm')">ASM (Редактор)</div>
+        <div class="tab" id="tab-lst" onclick="switchTab('lst')">Listing (Машинный код)</div>
+        <div class="tab" id="tab-dis" onclick="switchTab('dis')">DisAssembler</div>
+      </div>
+      <textarea id="editor" spellcheck="false"></textarea>
+      <div class="lst" id="listing"></div>
+      <div class="lst" id="disasm"></div>
+    </div>
+
+    <div class="resizer" id="resizer-left" style="margin: 6px 0;"></div>
+    <div class="panel" id="left-bot" style="flex: 0.85; min-height: 120px;">
+      <div class="leds">
+        <span>LED платы (PZ-A7100-KFB):</span>
+        <div class="led" id="led-4"></div><div class="led" id="led-3"></div>
+        <div class="led" id="led-2"></div><div class="led" id="led-1"></div><div class="led" id="led-0"></div>
+      </div>
+      <h3>UART Терминал (115200 8N1)</h3>
+      <div class="term" id="term"></div>
+    </div>
+  </div>
+
+  <!-- ПРАВАЯ КОЛОНКА: Архитектура, 27 регистров и расширенная Консоль ввода -->
+  <div class="panel">
+    <h3>Архитектура ядра TRV20 (живая индикация)</h3>
+    <div class="arch-box">
+      <div class="blk" id="blk-mem"><strong>BRAM / AXI</strong><br>4 трайта</div>
+      <div class="blk" id="blk-mmio"><strong>MMIO 3×6</strong><br>UART / GPIO</div>
+      <div class="blk" id="blk-decoder"><strong>Декодер</strong><br>2 слота</div>
+      <div class="blk" id="blk-alu"><strong>АЛУ / AGU</strong><br>20 трит</div>
+    </div>
+
+    <div class="status-bar">
+      <span>PC: <strong id="r-pc">0.0</strong></span>
+      <span>ω: <strong id="r-omega" style="color:#f59e0b;">0</strong></span>
+      <span>Стек: <span id="r-stack">[]</span></span>
+      <span id="r-strits" style="color:#a78bfa;">00000_00000_00000_00000</span>
+    </div>
+
+    <h3>Регистровый файл (27 регистров: t0 – t26)</h3>
+    <div id="right-top" style="flex: 1.05; display: flex; flex-direction: column; min-height: 80px;">
+      <div class="reg-grid" id="reg-grid" style="flex: 1;"></div>
+    </div>
+    <div class="resizer" id="resizer-right" style="margin: 6px 0;"></div>
+    <div id="right-bot" style="flex: 0.85; display: flex; flex-direction: column; min-height: 60px;">
+      <h3>Системная консоль</h3>
+      <textarea id="rx-input" style="flex: 1; font-size: 13px; color: #f8fafc; background: #020617;" placeholder="Введите команду монитора и нажмите Enter (Shift+Enter — новая строка для массива)..." onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault(); sendUart();}"></textarea>
+    </div>
+  </div>
+</div>
+
+<script>
+function makeResizer(resId, topId, botId) {
+  const res = document.getElementById(resId);
+  const topEl = document.getElementById(topId);
+  const botEl = document.getElementById(botId);
+  let dragging = false;
+  res.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    dragging = true;
+    res.classList.add("dragging");
+  });
+  document.addEventListener("mousemove", (e) => {
+    if (!dragging) return;
+    const tRect = topEl.getBoundingClientRect();
+    const bRect = botEl.getBoundingClientRect();
+    const total = tRect.height + bRect.height;
+    let newTop = e.clientY - tRect.top;
+    newTop = Math.max(70, Math.min(total - 70, newTop));
+    const ratio = newTop / total;
+    topEl.style.flex = ratio.toFixed(4);
+    botEl.style.flex = (1 - ratio).toFixed(4);
+  });
+  document.addEventListener("mouseup", () => {
+    if (dragging) { dragging = false; res.classList.remove("dragging"); }
+  });
+}
+makeResizer("resizer-left", "left-top", "left-bot");
+makeResizer("resizer-right", "right-top", "right-bot");
+
+function switchTab(t) {
+  ['asm','lst','dis'].forEach(x => document.getElementById('tab-'+x).classList.toggle('active', t === x));
+  document.getElementById('editor').style.display = (t === 'asm') ? 'block' : 'none';
+  document.getElementById('listing').style.display = (t === 'lst') ? 'block' : 'none';
+  document.getElementById('disasm').style.display = (t === 'dis') ? 'block' : 'none';
+}
+async function init() {
+  const res = await fetch('/api/default_src');
+  const data = await res.json();
+  document.getElementById('editor').value = data.src;
+  const names = ["0","S","R","F","S_BASE","S_LINK","ra","sp","gp","B-","I-","B0","I0","B+","I+","a3","a4","a5","a6","a7","s0","s1","s2","s3","s4","s5","s6"];
+  document.getElementById('reg-grid').innerHTML = names.map((al, i) => {
+    const cls = (i>=1 && i<=5) ? 'setun' : ((i>=9 && i<=14) ? 'arr' : '');
+    return `<div class="reg-item ${cls}"><span><b>t${i}</b> (${al})</span><span>0</span></div>`;
+  }).join('');
+}
+function render(st) {
+  if (!st || st.status !== 'ok') return;
+  document.getElementById('r-pc').textContent = `${st.pc}.${st.slot}`;
+  document.getElementById('r-omega').textContent = st.omega;
+  document.getElementById('r-strits').textContent = st.s_trits;
+  document.getElementById('r-stack').textContent = JSON.stringify(st.call_stack);
+  document.getElementById('term').textContent = st.uart_tx;
+  document.getElementById('term').scrollTop = document.getElementById('term').scrollHeight;
+
+  ['mem','mmio','decoder','alu'].forEach(b => {
+    document.getElementById('blk-'+b).classList.toggle('active', (st.active_blocks||[]).includes(b));
+  });
+  for (let i = 0; i < 5; i++) {
+    document.getElementById('led-'+i).classList.toggle('on', Boolean((st.leds >> i) & 1));
+  }
+  if (st.regs) {
+    document.getElementById('reg-grid').innerHTML = st.regs.map(r => {
+      const cls = (r.idx>=1 && r.idx<=5) ? 'setun' : ((r.idx>=9 && r.idx<=14) ? 'arr' : '');
+      const disp = (r.idx === 4) ? r.hex : `${r.val} (${r.hex.slice(2)})`;
+      return `<div class="reg-item ${cls}" title="${r.hex}"><span><b>${r.name}</b> <small style="color:#94a3b8">${r.alias}</small></span><span>${disp}</span></div>`;
+    }).join('');
+  }
+  const lst = document.getElementById('listing');
+  lst.innerHTML = st.listing.map(r => `<div class="${r.addr===st.pc?'cur':''}">[${String(r.addr).padStart(3,'0')}] ${r.hex} ; ${r.asm}</div>`).join('');
+  document.getElementById('disasm').innerHTML = st.listing.map(r => `<div class="${r.addr===st.pc?'cur':''}">[${String(r.addr).padStart(3,'0')}] ${r.hex} -> ${r.disasm || ''}</div>`).join('');
+}
+async function loadCode() {
+  const src = document.getElementById('editor').value;
+  const res = await fetch('/api/load', {method:'POST', body: JSON.stringify({src})});
+  const data = await res.json();
+  if (data.status === 'error') {
+    document.getElementById('status').textContent = '❌ ' + data.error;
+    document.getElementById('status').style.color = '#f87171';
+  } else {
+    document.getElementById('status').textContent = '✅ Собрано и загружено в ОЗУ';
+    document.getElementById('status').style.color = '#4ade80';
+    render(data);
+  }
+}
+async function step(n) {
+  const res = await fetch('/api/step', {method:'POST', body: JSON.stringify({steps: n})});
+  render(await res.json());
+}
+async function sendUart() {
+  const inp = document.getElementById('rx-input');
+  const lines = inp.value.split(/\r?\n/);
+  inp.value = '';
+  for (const ln of lines) {
+    if (!ln.trim()) continue;
+    await fetch('/api/uart_rx', {method:'POST', body: JSON.stringify({text: ln + '\r'})});
+    await step(500);
+  }
+}
+init();
+</script>
+</body>
+</html>
