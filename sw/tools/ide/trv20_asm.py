@@ -89,111 +89,139 @@ def encode_setun_slot(op_name, addr_val=0, mod_val=0):
 def assemble(lines):
     labels = {}
     mem = {}
-    listing = {}
     pc = 0
     slot = 0
-    pending_slot0 = None
     parsed_items = []
-
-    def write_mem(addr, word, desc):
-        if addr in mem:
-            raise ValueError(f"Коллизия адресов: ячейка [{addr:04d}] перезаписывается! ({desc})")
-        mem[addr] = word
-        listing[addr] = desc
+    line_records = []  # (line_idx, raw_line, addr, slot_or_none, kind, error_str)
 
     def flush_slot():
         nonlocal pc, slot
         if slot == 1:
-            parsed_items.append(("INST", pc, 1, "NOP", "0", 0, "NOP (auto-pad)"))
+            parsed_items.append(("INST", pc, 1, "NOP", "0", 0, None))
             pc += 1
             slot = 0
 
-    # Проход 1: сбор меток и разбор инструкций
-    for raw_line in lines:
-        line = raw_line.split(";")[0].split("#")[0].strip()
-        if not line: continue
-        if ":" in line:
-            lbl, rest = line.split(":", 1)
+    # Проход 1: сбор меток и разбор исходных строк
+    for l_idx, raw_line in enumerate(lines):
+        raw_clean = raw_line.rstrip("\r\n")
+        code_part = raw_clean.split(";")[0].split("#")[0].strip()
+        if not code_part:
+            line_records.append([l_idx, raw_clean, None, None, "EMPTY", None])
+            continue
+
+        if ":" in code_part:
+            lbl, rest = code_part.split(":", 1)
             flush_slot()
             labels[lbl.strip()] = pc
-            line = rest.strip()
-            if not line: continue
+            code_part = rest.strip()
+            if not code_part:
+                line_records.append([l_idx, raw_clean, pc, None, "LABEL", None])
+                continue
 
-        parts = re.split(r"[\s,]+", line)
+        parts = re.split(r"[\s,]+", code_part)
         mnem = parts[0].upper()
 
         if mnem == ".ORG":
             flush_slot()
             pc = int(parts[1], 0)
+            line_records.append([l_idx, raw_clean, pc, None, "ORG", None])
         elif mnem == ".WORD":
             flush_slot()
+            start_pc = pc
             for tok in parts[1:]:
-                parsed_items.append(("DATA", pc, tok, f".word {tok}"))
+                parsed_items.append(("DATA", pc, tok, l_idx))
                 pc += 1
+            line_records.append([l_idx, raw_clean, start_pc, None, "DATA", None])
         elif mnem in SETUN_OPS:
             addr_tok = parts[1] if len(parts) > 1 else "0"
             mod_tok  = parts[2] if len(parts) > 2 else "0"
             mod_val  = 1 if mod_tok in ("+", "+F") else (-1 if mod_tok in ("-", "-F") else 0)
-            parsed_items.append(("INST", pc, slot, mnem, addr_tok, mod_val, line))
+            line_records.append([l_idx, raw_clean, pc, slot, "INST", None])
+            parsed_items.append(("INST", pc, slot, mnem, addr_tok, mod_val, l_idx))
             if slot == 0:
                 slot = 1
             else:
                 slot = 0
                 pc += 1
         else:
-            raise ValueError(f"Неизвестная инструкция: {mnem}")
+            err = f"Неизвестная инструкция: {mnem}"
+            line_records.append([l_idx, raw_clean, pc, None, "ERR", err])
+            break
 
-    if slot == 1:
-        parsed_items.append(("INST", pc, 1, "NOP", "0", 0, "NOP (auto-pad)"))
+    if slot == 1 and not any(r[5] for r in line_records):
+        parsed_items.append(("INST", pc, 1, "NOP", "0", 0, None))
 
-    # Проход 2: разрешение меток и генерация слов + листинга
+    def write_mem(addr, word):
+        if addr in mem:
+            raise ValueError(f"Коллизия адресов: ячейка [{addr:04d}] перезаписывается!")
+        mem[addr] = word
+
+    # Проход 2: разрешение меток и генерация машинных слов
     slot0_buf = None
     error_msg = None
     for item in parsed_items:
         kind = item[0]
+        l_idx = item[-1]
         try:
-            if kind == "WORD":
-                _, cur_pc, w, desc = item
-                write_mem(cur_pc, w, desc)
-            elif kind == "DATA":
-                _, cur_pc, tok, desc = item
-                if tok in labels:
-                    w = pack_word_from_trits(int_to_trits(labels[tok], 20))
-                else:
-                    w = parse_literal(tok)
-                write_mem(cur_pc, w, desc)
+            if kind == "DATA":
+                _, cur_pc, tok, _ = item
+                w = pack_word_from_trits(int_to_trits(labels[tok], 20)) if tok in labels else parse_literal(tok)
+                write_mem(cur_pc, w)
             elif kind == "INST":
-                _, cur_pc, cur_slot, mnem, addr_tok, mod_val, src_text = item
+                _, cur_pc, cur_slot, mnem, addr_tok, mod_val, _ = item
                 addr_val = 0 if mnem == "HALT" else (labels[addr_tok] if addr_tok in labels else int(addr_tok, 0))
                 tr10 = encode_setun_slot(mnem, addr_val, mod_val)
-                resolved_info = f"{src_text} (A={addr_val})" if addr_tok in labels else src_text
                 if cur_slot == 0:
-                    slot0_buf = (tr10, resolved_info)
+                    slot0_buf = tr10
                 else:
-                    write_mem(cur_pc, pack_word_from_trits(tr10 + slot0_buf[0]), f"{slot0_buf[1]:<28} | {resolved_info}")
+                    write_mem(cur_pc, pack_word_from_trits(tr10 + slot0_buf))
                     slot0_buf = None
         except ValueError as e:
             cur_pc = item[1]
-            desc = item[-1]
-            listing[cur_pc] = f"ERROR: {e}  <-- [{desc}]"
-            mem[cur_pc] = 0
-            error_msg = f"Ошибка на адресе [{cur_pc:04d}] ({desc}): {e}"
+            error_msg = f"Ошибка в строке {l_idx+1 if l_idx is not None else '?'}: {e}"
+            if l_idx is not None:
+                for r in line_records:
+                    if r[0] == l_idx:
+                        r[5] = str(e)
             break
 
-    return mem, listing, error_msg
+    # Формируем построчный листинг в точном виде исходного файла
+    src_listing = []
+    for l_idx, raw_clean, addr, sl, kind, l_err in line_records:
+        if l_err:
+            prefix = f"[ERR!] ----------"
+            text = f"{raw_clean}   ; <-- ERROR: {l_err}"
+        elif kind == "INST" and addr in mem:
+            prefix = f"[{addr:04d}.{sl}] 0x{mem[addr]:08X}"
+            text = raw_clean
+        elif kind == "DATA" and addr in mem:
+            prefix = f"[{addr:04d}]   0x{mem[addr]:08X}"
+            text = raw_clean
+        else:
+            prefix = " " * 19
+            text = raw_clean
+        src_listing.append({
+            "line": l_idx + 1,
+            "addr": addr,
+            "slot": sl,
+            "prefix": prefix,
+            "text": text,
+            "error": bool(l_err)
+        })
+
+    return mem, src_listing, error_msg
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="TRV20 / Setun Macro Assembler")
     ap.add_argument("src", help="Входной .asm файл")
     ap.add_argument("--lst", help="Выходной файл ассемблерного листинга")
     ap.add_argument("--tcl", help="Выходной .tcl для JTAG-AXI")
-    ap.add_argument("--coe", help="Выходной .coe для Vivado BRAM")
     args = ap.parse_args()
 
     with open(args.src, encoding="utf-8") as f:
-        mem, listing, error_msg = assemble(f.readlines())
+        mem, src_listing, error_msg = assemble(f.readlines())
 
-    out_lines = [f"[{addr:04d}] 0x{mem[addr]:08X}  ; {listing[addr]}" for addr in sorted(mem)]
+    out_lines = [f"{r['prefix']} | {r['text']}" for r in src_listing]
     for line in out_lines:
         print(line)
 

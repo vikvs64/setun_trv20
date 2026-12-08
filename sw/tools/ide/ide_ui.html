@@ -35,12 +35,18 @@
   .reg-item.arr { border-left-color: #8b5cf6; }
   .resizer { height: 6px; cursor: row-resize; background: #334155; border-radius: 3px; margin: 2px 0; flex-shrink: 0; transition: background 0.15s; }
   .resizer:hover, .resizer.dragging { background: #3b82f6; }
+  .slot-active { background: #f59e0b; color: #0f172a; font-weight: bold; padding: 1px 4px; border-radius: 3px; }
+  .reg-changed { background: #065f46 !important; box-shadow: inset 0 0 0 1px #10b981; }
 </style>
 </head>
 <body>
 <div class="toolbar">
   <strong style="font-size:15px; color:#38bdf8;">TRV20 / Сетунь IDE</strong>
-  <button class="green" onclick="loadCode()">⚙ Собрать и загрузить</button>
+  <input type="file" id="file-picker" accept=".asm,.s,.txt" style="display:none" onchange="openAsmFile(event)">
+  <button onclick="document.getElementById('file-picker').click()">📂 Открыть .asm</button>
+  <span id="cur-file" style="font-size:12px; color:#cbd5e1; background:#0f172a; padding:4px 8px; border-radius:4px; border:1px solid #334155;">monitor.asm</span>
+  <button class="green" onclick="loadCode()">⚙ Компиляция</button>
+  <button style="background:#64748b;" onclick="resetCpu()">🔄 Reset</button>
   <button onclick="step(1)">⏭ Шаг (1)</button>
   <button onclick="step(20)">⏩ Шаг (20)</button>
   <button class="amber" onclick="step(500)">▶ Пуск (500)</button>
@@ -73,26 +79,40 @@
     </div>
   </div>
 
-  <!-- ПРАВАЯ КОЛОНКА: Архитектура, 27 регистров и расширенная Консоль ввода -->
+  <!-- ПРАВАЯ КОЛОНКА: Вкладки CPU TRV20 / Memory сверху + Системная консоль снизу -->
   <div class="panel">
-    <h3>Архитектура ядра TRV20 (живая индикация)</h3>
-    <div class="arch-box">
-      <div class="blk" id="blk-mem"><strong>BRAM / AXI</strong><br>4 трайта</div>
-      <div class="blk" id="blk-mmio"><strong>MMIO 3×6</strong><br>UART / GPIO</div>
-      <div class="blk" id="blk-decoder"><strong>Декодер</strong><br>2 слота</div>
-      <div class="blk" id="blk-alu"><strong>АЛУ / AGU</strong><br>20 трит</div>
-    </div>
+    <div id="right-top" style="flex: 1.15; display: flex; flex-direction: column; min-height: 110px;">
+      <div class="tabs">
+        <div class="tab active" id="rtab-cpu" onclick="switchRightTab('cpu')">CPU TRV20</div>
+        <div class="tab" id="rtab-mem" onclick="switchRightTab('mem')">Memory</div>
+      </div>
 
-    <div class="status-bar">
-      <span>PC: <strong id="r-pc">0.0</strong></span>
-      <span>ω: <strong id="r-omega" style="color:#f59e0b;">0</strong></span>
-      <span>Стек: <span id="r-stack">[]</span></span>
-      <span id="r-strits" style="color:#a78bfa;">00000_00000_00000_00000</span>
-    </div>
+      <div id="view-cpu" style="display: flex; flex-direction: column; flex: 1; min-height: 0;">
+        <div class="arch-box">
+          <div class="blk" id="blk-mem"><strong>BRAM / AXI</strong><br>4 трайта</div>
+          <div class="blk" id="blk-mmio"><strong>MMIO 3×6</strong><br>UART / GPIO</div>
+          <div class="blk" id="blk-decoder"><strong>Декодер</strong><br>2 слота</div>
+          <div class="blk" id="blk-alu"><strong>АЛУ / AGU</strong><br>20 трит</div>
+        </div>
 
-    <h3>Регистровый файл (27 регистров: t0 – t26)</h3>
-    <div id="right-top" style="flex: 1.05; display: flex; flex-direction: column; min-height: 80px;">
-      <div class="reg-grid" id="reg-grid" style="flex: 1;"></div>
+        <div class="status-bar">
+          <span>PC: <strong id="r-pc">0.0</strong></span>
+          <span>ω: <strong id="r-omega" style="color:#f59e0b;">0</strong></span>
+          <span>Стек: <span id="r-stack">[]</span></span>
+          <span id="r-strits" style="color:#a78bfa;">00000_00000_00000_00000</span>
+        </div>
+
+        <h3>Регистровый файл (27 регистров: t0 – t26)</h3>
+        <div class="reg-grid" id="reg-grid" style="flex: 1;"></div>
+      </div>
+
+      <div id="view-mem" style="display: none; flex-direction: column; flex: 1; min-height: 0;">
+        <div style="font-family:monospace; font-size:11px; color:#94a3b8; margin-bottom:4px; display:flex; justify-content:space-between;">
+          <span>Адрес | Hex (4 трайта) | Троичный код (20 тритов) | Знач. (18т)</span>
+          <span style="color:#10b981;">■ Изменено</span>
+        </div>
+        <div class="lst" id="mem-view" style="display: block; flex: 1; font-size: 11px;"></div>
+      </div>
     </div>
     <div class="resizer" id="resizer-right" style="margin: 6px 0;"></div>
     <div id="right-bot" style="flex: 0.85; display: flex; flex-direction: column; min-height: 60px;">
@@ -131,6 +151,36 @@ function makeResizer(resId, topId, botId) {
 makeResizer("resizer-left", "left-top", "left-bot");
 makeResizer("resizer-right", "right-top", "right-bot");
 
+function escHtml(s) { return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+function renderListing(rows, curPc, curSlot, isHalted) {
+  const lst = document.getElementById('listing');
+  lst.innerHTML = rows.map(r => {
+    const isCur = (r.addr === curPc && r.slot === curSlot);
+    const curBg = isHalted ? 'background:#991b1b;color:#fef08a;font-weight:bold;border-left:4px solid #f59e0b;' : 'background:#1d4ed8;color:#ffffff;font-weight:bold;';
+    const style = r.error ? 'background:#7f1d1d;color:#fecaca;' : (isCur ? curBg : '');
+    return `<div style="white-space:pre;${style}"><span style="color:${isCur?'#fde047':'#64748b'}">${escHtml(r.prefix)}</span> | ${escHtml(r.text)}</div>`;
+  }).join('');
+}
+function openAsmFile(ev) {
+  const file = ev.target.files[0];
+  if (!file) return;
+  document.getElementById('cur-file').textContent = file.name;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    document.getElementById('editor').value = e.target.result;
+    switchTab('asm');
+    document.getElementById('status').textContent = '📄 Файл загружен в редактор';
+    document.getElementById('status').style.color = '#38bdf8';
+  };
+  reader.readAsText(file, 'UTF-8');
+  ev.target.value = '';
+}
+function switchRightTab(t) {
+  document.getElementById('rtab-cpu').classList.toggle('active', t === 'cpu');
+  document.getElementById('rtab-mem').classList.toggle('active', t === 'mem');
+  document.getElementById('view-cpu').style.display = (t === 'cpu') ? 'flex' : 'none';
+  document.getElementById('view-mem').style.display = (t === 'mem') ? 'flex' : 'none';
+}
 function switchTab(t) {
   ['asm','lst','dis'].forEach(x => document.getElementById('tab-'+x).classList.toggle('active', t === x));
   document.getElementById('editor').style.display = (t === 'asm') ? 'block' : 'none';
@@ -162,16 +212,39 @@ function render(st) {
   for (let i = 0; i < 5; i++) {
     document.getElementById('led-'+i).classList.toggle('on', Boolean((st.leds >> i) & 1));
   }
+  window._prevRegs = window._prevRegs || {};
   if (st.regs) {
     document.getElementById('reg-grid').innerHTML = st.regs.map(r => {
       const cls = (r.idx>=1 && r.idx<=5) ? 'setun' : ((r.idx>=9 && r.idx<=14) ? 'arr' : '');
+      const changed = (window._prevRegs[r.idx] !== undefined && window._prevRegs[r.idx] !== r.hex) ? 'reg-changed' : '';
+      window._prevRegs[r.idx] = r.hex;
       const disp = (r.idx === 4) ? r.hex : `${r.val} (${r.hex.slice(2)})`;
-      return `<div class="reg-item ${cls}" title="${r.hex}"><span><b>${r.name}</b> <small style="color:#94a3b8">${r.alias}</small></span><span>${disp}</span></div>`;
+      return `<div class="reg-item ${cls} ${changed}" title="${r.hex}"><span><b>${r.name}</b> <small style="color:#94a3b8">${r.alias}</small></span><span>${disp}</span></div>`;
     }).join('');
   }
-  const lst = document.getElementById('listing');
-  lst.innerHTML = st.listing.map(r => `<div class="${r.addr===st.pc?'cur':''}">[${String(r.addr).padStart(3,'0')}] ${r.hex} ; ${r.asm}</div>`).join('');
-  document.getElementById('disasm').innerHTML = st.listing.map(r => `<div class="${r.addr===st.pc?'cur':''}">[${String(r.addr).padStart(3,'0')}] ${r.hex} -> ${r.disasm || ''}</div>`).join('');
+  function fmtSlots(text, isCur, activeSlot) {
+    if (!isCur || !text.includes('|')) return text;
+    const parts = text.split('|');
+    const s0 = activeSlot === 0 ? `<span class="slot-active">${parts[0].trim()}</span>` : parts[0].trim();
+    const s1 = activeSlot === 1 ? `<span class="slot-active">${parts[1].trim()}</span>` : parts[1].trim();
+    return `${s0} | ${s1}`;
+  }
+  window._prevMem = window._prevMem || {};
+  if (st.mem_words) {
+    document.getElementById('mem-view').innerHTML = st.mem_words.map(m => {
+      const changed = (window._prevMem[m.addr] !== undefined && window._prevMem[m.addr] !== m.hex);
+      window._prevMem[m.addr] = m.hex;
+      const isPc = (m.addr === st.pc);
+      const bg = changed ? 'background:#065f46;color:#ecfdf5;font-weight:bold;' : (isPc ? 'background:#1e3a8a;color:#93c5fd;' : (m.used ? 'color:#e2e8f0;' : 'color:#475569;'));
+      return `<div style="white-space:pre;${bg}">[${String(m.addr).padStart(4,'0')}]  ${m.hex}  |  <span style="color:#a78bfa">${m.trits}</span>  |  ${m.val}</div>`;
+    }).join('');
+  }
+  renderListing(st.listing || [], st.pc, st.slot, st.halted);
+  if (st.halted) { document.getElementById('status').textContent = '🛑 HALT — программа остановлена'; document.getElementById('status').style.color = '#fbbf24'; }
+  document.getElementById('disasm').innerHTML = (st.mem_dump || []).map(r => {
+    const isCur = (r.addr === st.pc);
+    return `<div class="${isCur?'cur':''}" style="${isCur && st.halted ? 'background:#991b1b;color:#fef08a;' : ''}">[${String(r.addr).padStart(3,'0')}] ${r.hex} -> ${fmtSlots(r.disasm || '', isCur, st.slot)}</div>`;
+  }).join('');
 }
 async function loadCode() {
   const src = document.getElementById('editor').value;
@@ -180,11 +253,24 @@ async function loadCode() {
   if (data.status === 'error') {
     document.getElementById('status').textContent = '❌ ' + data.error;
     document.getElementById('status').style.color = '#f87171';
+    if (data.listing) {
+      renderListing(data.listing, -1, -1, false);
+      switchTab('lst');
+    }
   } else {
-    document.getElementById('status').textContent = '✅ Собрано и загружено в ОЗУ';
+    document.getElementById('status').textContent = '✅ Скомпилировано и загружено в ОЗУ';
     document.getElementById('status').style.color = '#4ade80';
     render(data);
+    switchTab('lst');
   }
+}
+async function resetCpu() {
+  window._prevRegs = {}; window._prevMem = {};
+  const res = await fetch('/api/reset', {method:'POST'});
+  const data = await res.json();
+  document.getElementById('status').textContent = '🔄 CPU сброшен (PC = 0.0)';
+  document.getElementById('status').style.color = '#38bdf8';
+  render(data);
 }
 async function step(n) {
   const res = await fetch('/api/step', {method:'POST', body: JSON.stringify({steps: n})});

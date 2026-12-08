@@ -30,7 +30,7 @@ def disasm_word(word):
 
 PORT = 8020
 UI_FILE = os.path.join(os.path.dirname(__file__), "ide_ui.html")
-DEFAULT_ASM = os.path.join(os.path.dirname(__file__), "../firmware/monitor.asm")
+DEFAULT_ASM = os.path.join(os.path.dirname(__file__), "../../firmware/monitor.asm")
 
 REG_NAMES = [
     ("t0", "0 (zero)"), ("t1", "S (acc)"), ("t2", "R (mul)"), ("t3", "F (idx)"),
@@ -45,7 +45,8 @@ REG_NAMES = [
 class IdeState:
     def __init__(self):
         self.emu = None
-        self.listing = {}
+        self.mem_image = {}
+        self.listing = []
         self.uart_tx_log = ""
         self.last_op = "IDLE"
         self.active_blocks = []
@@ -76,6 +77,7 @@ def get_snapshot():
 
     return {
         "status": "ok",
+        "halted": e.halted,
         "pc": e.pc,
         "slot": e.slot,
         "s": e.s,
@@ -88,8 +90,14 @@ def get_snapshot():
         "call_stack": list(e.call_stack),
         "uart_tx": state.uart_tx_log,
         "active_blocks": state.active_blocks,
-        "listing": [{"addr": a, "hex": f"0x{e.mem[a]:08X}", "asm": state.listing.get(a, ""), "disasm": disasm_word(e.mem[a])}
-                    for a in sorted(e.mem.keys())[:128]],
+        "listing": state.listing,
+        "mem_dump": [{"addr": a, "hex": f"0x{e.mem[a]:08X}", "disasm": disasm_word(e.mem[a])}
+                     for a in sorted(e.mem.keys())[:128]],
+        "mem_words": [{"addr": a, "hex": f"0x{e.mem.get(a, 0x79797979):08X}",
+                       "trits": format_trits20(e.mem.get(a, 0x79797979)),
+                       "val": trits_to_int(unpack_word_to_trits(e.mem.get(a, 0x79797979))[:18]),
+                       "used": a in e.mem}
+                      for a in range(max(128, (max(e.mem.keys()) + 8) if e.mem else 128))],
         "regs": regs_list
     }
 
@@ -126,10 +134,11 @@ class IdeHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/load":
             mem, listing, err = assemble(payload.get("src", "").splitlines())
             if err:
-                return self._send_json({"status": "error", "error": err}, 400)
+                return self._send_json({"status": "error", "error": err, "listing": listing}, 400)
+            state.mem_image = dict(mem)
             state.listing = listing
             state.uart_tx_log = ""
-            state.emu = Trv20Emulator(mem, interactive=False)
+            state.emu = Trv20Emulator(dict(mem), interactive=False)
             # Перехват вывода UART TX в буфер Web-IDE
             def web_mmio_write(addr, val):
                 if addr == 0x04060004:
@@ -143,6 +152,24 @@ class IdeHandler(SimpleHTTPRequestHandler):
                     state.active_blocks = ["mem", "agu"]
             state.emu.mmio_write = web_mmio_write
             state.active_blocks = ["mem"]
+            self._send_json(get_snapshot())
+
+        elif self.path == "/api/reset":
+            if state.mem_image:
+                state.uart_tx_log = ""
+                state.emu = Trv20Emulator(dict(state.mem_image), interactive=False)
+                def web_mmio_write(addr, val):
+                    if addr == 0x04060004:
+                        state.uart_tx_log += chr(val & 0xFF)
+                        state.active_blocks = ["mmio", "uart"]
+                    elif addr == 0x00010000:
+                        state.emu.leds = val & 0x1F
+                        state.active_blocks = ["mmio", "gpio"]
+                    else:
+                        state.emu.mem[addr >> 2] = val & 0xFFFFFFFF
+                        state.active_blocks = ["mem", "agu"]
+                state.emu.mmio_write = web_mmio_write
+                state.active_blocks = ["mem"]
             self._send_json(get_snapshot())
 
         elif self.path == "/api/step":

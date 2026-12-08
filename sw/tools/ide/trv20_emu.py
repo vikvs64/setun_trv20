@@ -36,6 +36,7 @@ class Trv20Emulator:
         self.interactive = interactive
         self.trace = trace
         self.leds = 0
+        self.halted = False
 
     def update_omega(self, val):
         self.omega = 2 if val > 0 else (0 if val < 0 else 1)
@@ -137,6 +138,7 @@ class Trv20Emulator:
             if self.omega == 1: next_pc, next_slot = word_addr, 0
         elif op == 13:  # JGT / HALT
             if eff_word_offset == 0 and self.s_base == 0:
+                self.halted = True
                 return False
             if self.omega == 2: next_pc, next_slot = word_addr, 0
         else:
