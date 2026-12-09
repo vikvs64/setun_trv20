@@ -89,6 +89,8 @@ setun_trv20/
 
 ## Инструментарий разработчика (SDK, отладчик `sdb` и Web-IDE)
 
+![Архитектура отладчика sdb](docs/sdb_struct.svg)
+
 ```bash
 # 1. Трансляция ассемблерного файла и генерация классического листинга
 ./sw/tools/trv20-as sw/firmware/setun_sqrt_fp.asm
