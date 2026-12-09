@@ -70,7 +70,9 @@ def assemble(lines: list[str]):
         nonlocal pc, slot, cur_mode
         if slot == 1:
             nop_m = cur_mode or "S"
-            parsed_items.append(("SLOT1", pc, nop_m, "NOP" if nop_m == "S" else "C.NOP", [], 1, None))
+            nop_name = "NOP" if nop_m == "S" else "C.NOP"
+            line_records.append([-1, f"    {nop_name:<22}; (auto-pad)", pc, 1, "INST", None])
+            parsed_items.append(("SLOT1", pc, nop_m, nop_name, [], 1, None))
             pc += 1; slot, cur_mode = 0, None
 
     for l_idx, raw_line in enumerate(lines):

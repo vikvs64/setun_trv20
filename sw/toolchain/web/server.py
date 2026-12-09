@@ -16,6 +16,8 @@ class IdeState:
         self.cpu: Trv20Cpu | None = None
         self.mem_image: dict[int, int] = {}
         self.listing: list[dict] = []
+        self.breakpoints: set[tuple[int, int]] = set()
+        self.hit_bp: bool = False
 
 state = IdeState()
 
@@ -37,6 +39,8 @@ def get_snapshot() -> dict:
     return {
         "status": "ok",
         "halted": c.halted,
+        "hit_bp": state.hit_bp,
+        "breakpoints": [f"{a}:{sl}" for a, sl in sorted(state.breakpoints)],
         "pc": c.pc,
         "slot": c.slot,
         "s": c.s,
@@ -102,19 +106,36 @@ class IdeHandler(SimpleHTTPRequestHandler):
                 return self._send_json({"status": "error", "error": err, "listing": listing}, 400)
             state.mem_image = dict(mem)
             state.listing = listing
+            state.breakpoints.clear()
+            state.hit_bp = False
             state.cpu = build_cpu(mem)
             self._send_json(get_snapshot())
 
         elif self.path == "/api/reset":
+            state.hit_bp = False
             if state.mem_image:
                 state.cpu = build_cpu(state.mem_image)
             self._send_json(get_snapshot())
 
+        elif self.path == "/api/toggle_bp":
+            a, sl = int(payload["addr"]), int(payload["slot"])
+            key = (a, sl)
+            if key in state.breakpoints: state.breakpoints.remove(key)
+            else: state.breakpoints.add(key)
+            self._send_json(get_snapshot())
+
         elif self.path == "/api/step":
             steps = int(payload.get("steps", 1))
+            state.hit_bp = False
             if state.cpu:
-                for _ in range(steps):
+                for i in range(steps):
+                    if i > 0 and (state.cpu.pc, state.cpu.slot) in state.breakpoints:
+                        state.hit_bp = True
+                        break
                     if not state.cpu.step():
+                        break
+                    if steps > 1 and (state.cpu.pc, state.cpu.slot) in state.breakpoints:
+                        state.hit_bp = True
                         break
             self._send_json(get_snapshot())
 

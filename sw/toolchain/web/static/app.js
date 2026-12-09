@@ -37,13 +37,25 @@ function fmtSlots(text, isCur, activeSlot) {
   return `${s0} | ${s1}`;
 }
 
-function renderListing(rows, curPc, curSlot, isHalted) {
+async function toggleBp(addr, slot) {
+  if (addr === null || slot === null) return;
+  const res = await fetch('/api/toggle_bp', { method: 'POST', body: JSON.stringify({ addr, slot }) });
+  render(await res.json());
+}
+
+function renderListing(rows, curPc, curSlot, isHalted, bps) {
+  const bpSet = new Set(bps || []);
   const lst = document.getElementById('listing');
   lst.innerHTML = rows.map(r => {
     const isCur = (r.addr === curPc && r.slot === curSlot);
+    const hasBp = (r.addr !== null && r.slot !== null && bpSet.has(`${r.addr}:${r.slot}`));
+    const canBp = (r.addr !== null && r.slot !== null);
     const curBg = isHalted ? 'background:#991b1b;color:#fef08a;font-weight:bold;border-left:4px solid #f59e0b;' : 'background:#1d4ed8;color:#ffffff;font-weight:bold;';
-    const style = r.error ? 'background:#7f1d1d;color:#fecaca;' : (isCur ? curBg : '');
-    return `<div style="white-space:pre;${style}"><span style="color:${isCur ? '#fde047' : '#64748b'}">${escHtml(r.prefix)}</span> | ${escHtml(r.text)}</div>`;
+    const bpBg = hasBp && !isCur ? 'background:#450a0a;border-left:3px solid #ef4444;' : '';
+    const style = r.error ? 'background:#7f1d1d;color:#fecaca;' : (isCur ? curBg : bpBg);
+    const marker = hasBp ? '🔴 ' : (canBp ? '   ' : '   ');
+    const clickAttr = canBp ? `onclick="toggleBp(${r.addr}, ${r.slot})" style="cursor:pointer;white-space:pre;${style}"` : `style="white-space:pre;${style}"`;
+    return `<div id="${isCur ? 'cur-lst-row' : ''}" ${clickAttr}>${marker}<span style="color:${isCur ? '#fde047' : '#64748b'}">${escHtml(r.prefix)}</span> | ${escHtml(r.text)}</div>`;
   }).join('');
 }
 
@@ -81,7 +93,8 @@ function render(st) {
     }).join('');
   }
 
-  renderListing(st.listing || [], st.pc, st.slot, st.halted);
+  renderListing(st.listing || [], st.pc, st.slot, st.halted, st.breakpoints);
+  if (st.hit_bp) { document.getElementById('status').textContent = `🔴 Breakpoint на [${st.pc}.${st.slot}]`; document.getElementById('status').style.color = '#f87171'; }
   if (st.halted) {
     document.getElementById('status').textContent = '🛑 HALT — программа остановлена';
     document.getElementById('status').style.color = '#fbbf24';
@@ -99,7 +112,7 @@ async function loadCode() {
   if (data.status === 'error') {
     document.getElementById('status').textContent = '❌ ' + data.error;
     document.getElementById('status').style.color = '#f87171';
-    if (data.listing) { renderListing(data.listing, -1, -1, false); switchTab('lst'); }
+    if (data.listing) { renderListing(data.listing, -1, -1, false, []); switchTab('lst'); }
   } else {
     window._prevRegs = {}; window._prevMem = {};
     document.getElementById('status').textContent = '✅ Скомпилировано и загружено в ОЗУ';
@@ -118,8 +131,16 @@ async function resetCpu() {
 }
 
 async function step(n) {
-  const res = await fetch('/api/step', { method: 'POST', body: JSON.stringify({ steps: n }) });
-  render(await res.json());
+  let res = await fetch('/api/step', { method: 'POST', body: JSON.stringify({ steps: n }) });
+  let data = await res.json();
+  if (data.status === 'unloaded') {
+    await loadCode();
+    res = await fetch('/api/step', { method: 'POST', body: JSON.stringify({ steps: n }) });
+    data = await res.json();
+  }
+  render(data);
+  const curEl = document.getElementById('cur-lst-row');
+  if (curEl) curEl.scrollIntoView({ block: 'nearest' });
 }
 
 async function sendUart() {

@@ -2,7 +2,7 @@ import re
 
 BIAS5 = 121
 BIAS20 = 1743392200
-POW3 = [3**i for i in range(21)]
+POW3 = [3**i for i in range(41)]
 
 def int_to_trits(val: int, n: int) -> list[int]:
     bias = (POW3[n] - 1) // 2

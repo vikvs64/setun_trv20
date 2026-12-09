@@ -1,4 +1,4 @@
-from ..core.ternary import int_to_trits, trits_to_int, pack_word_from_trits, unpack_word_to_trits
+from ..core.ternary import int_to_trits, trits_to_int, pack_word_from_trits, unpack_word_to_trits, POW3
 from .mmio import MmioController
 
 class Trv20Cpu:
@@ -41,6 +41,15 @@ class Trv20Cpu:
     def _write_word(self, word_addr: int, val: int):
         self.mem[word_addr] = val & 0xFFFFFFFF
 
+    def _trit_shift(self, val: int, shift: int) -> int:
+        if shift == 0: return val
+        if shift > 0: return int(val * (3 ** min(shift, 18)))
+        return int(val / (3 ** min(-shift, 18)))
+
+    def _trit_mul3(self, a: int, b: int, width: int = 18) -> int:
+        ta, tb = int_to_trits(a, width), int_to_trits(b, width)
+        return trits_to_int([1 + (x - 1) * (y - 1) for x, y in zip(ta, tb)])
+
     def _exec_setun9(self, sl: list[int], cur_slot: int, next_pc: int, next_slot: int):
         mod_t, op, addr_a = sl[0], trits_to_int(sl[1:4]), trits_to_int(sl[4:9])
         mod_val = 1 if mod_t == 2 else (-1 if mod_t == 0 else 0)
@@ -61,15 +70,29 @@ class Trv20Cpu:
         elif op == -6:
             ta, tb = int_to_trits(self.s, 18), unpack_word_to_trits(self._read_word(word_addr))[:18]
             self.s = trits_to_int([max(a, b) for a, b in zip(ta, tb)]); self._update_omega(self.s)
+        elif op == -5:
+            op_b = trits_to_int(unpack_word_to_trits(self._read_word(word_addr))[:18])
+            self.s = self._trit_mul3(self.s, op_b, 18); self._update_omega(self.s)
         elif op == -4: self.s += trits_to_int(unpack_word_to_trits(self._read_word(word_addr))[:18]); self._update_omega(self.s)
         elif op == -3: self.s -= trits_to_int(unpack_word_to_trits(self._read_word(word_addr))[:18]); self._update_omega(self.s)
+        elif op == -2:
+            op_b = trits_to_int(unpack_word_to_trits(self._read_word(word_addr))[:18])
+            tr36 = int_to_trits(self.s * op_b, 36)
+            self.r, self.s = trits_to_int(tr36[:18]), trits_to_int(tr36[15:33])
+            self._update_omega(self.s)
         elif op == -1: self.f = max(-121, min(121, self.f + eff_off))
         elif op == 1:
             sh = trits_to_int(unpack_word_to_trits(self._read_word(word_addr))[:18])
-            self.s = (self.s << sh) & 0xFFFFFFFF; self._update_omega(self.s)
+            self.s = self._trit_shift(self.s, sh); self._update_omega(self.s)
         elif op == 2:
             sh = trits_to_int(unpack_word_to_trits(self._read_word(word_addr))[:18])
-            self.s = (self.s & 0xFFFFFFFF) >> sh; self._update_omega(self.s)
+            self.s = self._trit_shift(self.s, -sh); self._update_omega(self.s)
+        elif op == 3:
+            shifts, limit = 0, POW3[17] // 2
+            if self.s != 0:
+                while abs(self.s) <= limit and shifts < 17:
+                    self.s *= 3; shifts += 1
+            self.f = shifts; self._update_omega(self.s)
         elif op == 4:
             self.active_blocks = ["mmio", "decoder", "alu"]
             self.s = self.mmio.read(byte_addr, self.mem.get); self._update_omega(self.s)
@@ -84,8 +107,7 @@ class Trv20Cpu:
             ret = self.call_stack.pop() if self.call_stack else 0
             self.regs[5] = self.call_stack[-1] if self.call_stack else 0
             return ret, 0, True
-        elif op == 8:
-            self.s_base = self.mem.get(word_addr, 0); self.regs[4] = self.s_base
+        elif op == 8: self.s_base = self.mem.get(word_addr, 0); self.regs[4] = self.s_base
         elif op == 9: self.s = -self.s; self._update_omega(self.s)
         elif op == 10: return word_addr, 0, True
         elif op == 11 and self.omega == 0: return word_addr, 0, True
@@ -107,6 +129,15 @@ class Trv20Cpu:
         elif op == -11: self._set_reg(rd, self.regs[rd] - self.regs[rs2])
         elif op == -10: self._set_reg(rd, self.regs[rd] + a2)
         elif op == -9:  self._set_reg(rd, a2)
+        elif op == -8:
+            ta, tb = int_to_trits(self.regs[rd], 18), int_to_trits(self.regs[rs2], 18)
+            self._set_reg(rd, trits_to_int([min(a, b) for a, b in zip(ta, tb)]))
+        elif op == -7:
+            ta, tb = int_to_trits(self.regs[rd], 18), int_to_trits(self.regs[rs2], 18)
+            self._set_reg(rd, trits_to_int([max(a, b) for a, b in zip(ta, tb)]))
+        elif op == -6:  self._set_reg(rd, self._trit_mul3(self.regs[rd], self.regs[rs2], 18))
+        elif op == -5:  self._set_reg(rd, self._trit_shift(self.regs[rd], a2))
+        elif op == -4:  self._set_reg(rd, self._trit_shift(self.regs[rd], -a2))
         elif op == -3:  self._set_reg(rd, -self.regs[rd])
         elif op == -2:  self.regs[7] -= 1; self._write_word(self.regs[7], pack_word_from_trits(int_to_trits(self.regs[rd], 20)))
         elif op == -1:  self._set_reg(rd, trits_to_int(unpack_word_to_trits(self._read_word(self.regs[7]))[:18])); self.regs[7] += 1
@@ -126,7 +157,16 @@ class Trv20Cpu:
         if op == -13:
             val = (self.regs[rs1] + self.regs[rs2]) if funct == 0 else ((self.regs[rs1] - self.regs[rs2]) if funct == 1 else (self.regs[rs1] * self.regs[rs2]))
             self._set_reg(rd, val)
+        elif op == -12:
+            if funct == 1: self._set_reg(rd, self._trit_mul3(self.regs[rs1], self.regs[rs2], 18))
+            else:
+                ta, tb = int_to_trits(self.regs[rs1], 18), int_to_trits(self.regs[rs2], 18)
+                self._set_reg(rd, trits_to_int([min(a, b) if funct == -1 else max(a, b) for a, b in zip(ta, tb)]))
+        elif op == -11:
+            self._set_reg(rd, self._trit_shift(self.regs[rs1], self.regs[rs2] if funct == 1 else -self.regs[rs2]))
         elif op == -10: self._set_reg(rd, self.regs[rs1] + imm10)
+        elif op == -9:
+            self._set_reg(rd, self._trit_shift(self.regs[rs1], imm10 if funct == 1 else -imm10))
         elif op == -8:  self._set_reg(rd, trits_to_int(unpack_word_to_trits(self._read_word(self.regs[rs1] + imm10))[:18]))
         elif op == -7:  self._write_word(self.regs[rs1] + imm10, pack_word_from_trits(int_to_trits(self.regs[rs2], 20)))
         elif op == -6:  self._set_reg(rd, self.pc + (imm10 * 59049))
@@ -135,19 +175,16 @@ class Trv20Cpu:
         elif op == -3:  self._set_reg(rd, self.pc + 1); next_pc = self.regs[rs1] + imm10
         elif op == 1:
             off7 = trits_to_int(tr20[3:10])
-            cond = (self.regs[rs1] == self.regs[rs2]) if funct == 0 else (self.regs[rs1] != self.regs[rs2])
-            if cond: next_pc = self.pc + off7
+            if (self.regs[rs1] == self.regs[rs2] if funct == 0 else self.regs[rs1] != self.regs[rs2]): next_pc = self.pc + off7
         elif op == 2:
             off7 = trits_to_int(tr20[3:10])
-            cond = (self.regs[rs1] < self.regs[rs2]) if funct == -1 else (self.regs[rs1] >= self.regs[rs2])
-            if cond: next_pc = self.pc + off7
+            if (self.regs[rs1] < self.regs[rs2] if funct == -1 else self.regs[rs1] >= self.regs[rs2]): next_pc = self.pc + off7
         elif op == 3:
             off_n, off_p = trits_to_int(tr20[5:10]), trits_to_int(tr20[0:5])
             if self.regs[rs1] < 0: next_pc = self.pc + off_n
             elif self.regs[rs1] > 0: next_pc = self.pc + off_p
         elif op in (4, 5):
-            p_val = trits_to_int(tr20[7:10])
-            off7 = trits_to_int(tr20[0:7])
+            p_val, off7 = trits_to_int(tr20[7:10]), trits_to_int(tr20[0:7])
             b_idx = 9 if p_val == -1 else (11 if p_val == 0 else 13)
             addr = self.regs[b_idx] + self.regs[b_idx + 1]
             if op == 4: self._set_reg(rd, trits_to_int(unpack_word_to_trits(self._read_word(addr))[:18]))
@@ -164,8 +201,7 @@ class Trv20Cpu:
         self.active_blocks = ["mem", "decoder", "alu"]
 
         if top == 2:
-            self._exec_trv20full(tr20)
-            return not self.halted
+            self._exec_trv20full(tr20); return not self.halted
 
         exec_fn = self._exec_setun9 if top == 1 else self._exec_trv20c9
         t9_mode = tr20[9]
