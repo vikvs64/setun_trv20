@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+import os, sys, argparse
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+from toolchain.asm.assembler import assemble
+from toolchain.asm.disassembler import disasm_word
+from toolchain.core.isa import REG_ABI, parse_reg
+from toolchain.core.ternary import trits_to_int, unpack_word_to_trits, format_trits20, decode_trv20_float, decode_setun_fp_pair
+from toolchain.sdb.sim_target import SimTarget
+
+def main():
+    ap = argparse.ArgumentParser(description="sdb — Setun / TRV20 Debugger")
+    ap.add_argument("src", nargs="?", help="Исходный .asm файл для загрузки")
+    args = ap.parse_args()
+
+    target = SimTarget()
+    labels = {}
+    if args.src:
+        with open(args.src, encoding="utf-8") as f:
+            mem, lst, err = assemble(f.readlines())
+        for r in lst:
+            t = r["text"].split(";")[0].strip()
+            if ":" in t and r["addr"] is not None:
+                labels[t.split(":", 1)[0].strip()] = r["addr"]
+        if err:
+            print(err, file=sys.stderr); sys.exit(1)
+        target.load_image(mem)
+        print(f"[sdb] Загружен образ {args.src} ({len(mem)} слов)")
+
+    print("Setun Debugger (sdb). Команды: si [n], c, b <addr|lbl>, p <reg|addr|lbl>, pf <m_lbl> [e_lbl], regs, x <addr|lbl> [n], r, q")
+    def res_addr(tok: str) -> int:
+        return labels[tok] if tok in labels else int(tok, 0)
+    while True:
+        try:
+            cmd = input(f"(sdb {target.cpu.pc}.{target.cpu.slot}) ").strip().split()
+        except (EOFError, KeyboardInterrupt):
+            print(); break
+        if not cmd: continue
+        op = cmd[0]
+        if op in ("q", "quit", "exit"): break
+        elif op in ("r", "reset"):
+            target.reset(); print("CPU сброшен в 0.0")
+        elif op in ("si", "step"):
+            n = int(cmd[1]) if len(cmd) > 1 else 1
+            reason = target.step(n)
+            w = target.cpu.mem.get(target.cpu.pc, 0x79797979)
+            print(f"[{reason}] PC={target.cpu.pc}.{target.cpu.slot} | {disasm_word(w)}")
+        elif op in ("c", "continue"):
+            reason = target.step(50000)
+            print(f"[{reason}] PC={target.cpu.pc}.{target.cpu.slot} | S={target.cpu.s} (fp15={target.cpu.s / 14348907:.8f})")
+        elif op in ("b", "break"):
+            addr = res_addr(cmd[1])
+            slot = int(cmd[2], 0) if len(cmd) > 2 else 0
+            added = target.toggle_breakpoint(addr, slot)
+            print(f"{'Установлен' if added else 'Снят'} breakpoint на [{addr}.{slot}]")
+        elif op in ("regs", "info"):
+            regs = target.read_regs()
+            for i in range(0, 27, 3):
+                row = "  ".join(f"{REG_ABI[j][0]:>3}({REG_ABI[j][1]:<7})={regs[j]:<10}" for j in range(i, i+3))
+                print(row)
+        elif op == "pf":
+            arg1 = cmd[1] if len(cmd) > 1 else "S"
+            if len(cmd) > 2:
+                a_m, a_e = res_addr(arg1), res_addr(cmd[2])
+                wm, we = target.read_mem(a_m, 1)[a_m], target.read_mem(a_e, 1)[a_e]
+                val, mf, ev = decode_setun_fp_pair(wm, we)
+                print(f"FP Setun [{a_m},{a_e}]: {val:.8g}  (mant={mf:.8f} * 3^{ev})")
+            else:
+                try:
+                    idx = parse_reg(arg1)
+                    raw = target.read_regs()[idx]
+                    from toolchain.core.ternary import pack_word_from_trits, int_to_trits
+                    w = pack_word_from_trits(int_to_trits(raw, 20))
+                except ValueError:
+                    a = res_addr(arg1)
+                    w = target.read_mem(a, 1)[a]
+                val, mf, ev = decode_trv20_float(w)
+                print(f"TRV20-Float ({arg1}): {val:.8g}  (mant={mf:.8f} * 3^{ev})")
+        elif op in ("p", "print"):
+            arg = cmd[1] if len(cmd) > 1 else "S"
+            try:
+                idx = parse_reg(arg)
+                val = target.read_regs()[idx]
+                print(f"{REG_ABI[idx][0]} ({REG_ABI[idx][1]}): dec = {val} | fp15 = {val / 14348907:.8f}")
+            except ValueError:
+                addr = res_addr(arg)
+                w = target.read_mem(addr, 1)[addr]
+                val = trits_to_int(unpack_word_to_trits(w)[:18])
+                print(f"MEM[{addr:04d}]: dec = {val} | fp15 = {val / 14348907:.8f} | trits = {format_trits20, decode_trv20_float, decode_setun_fp_pair(w)}")
+        elif op == "x":
+            addr = res_addr(cmd[1]) if len(cmd) > 1 else 0
+            cnt = int(cmd[2], 0) if len(cmd) > 2 else 8
+            for a, w in target.read_mem(addr, cnt).items():
+                print(f"[{a:04d}] 0x{w:08X} | {disasm_word(w)}")
+        else:
+            print("Неизвестная команда. Доступны: si, c, b, regs, x, r, q")
+
+if __name__ == "__main__":
+    main()

@@ -7,8 +7,10 @@ function openAsmFile(ev) {
   const reader = new FileReader();
   reader.onload = (e) => {
     document.getElementById('editor').value = e.target.result;
+    localStorage.setItem('trv20_last_file', file.name);
+    localStorage.setItem('trv20_last_src', e.target.result);
     switchTab('asm');
-    document.getElementById('status').textContent = '📄 Файл загружен в редактор';
+    document.getElementById('status').textContent = '📄 Файл загружен и запомнен';
     document.getElementById('status').style.color = '#38bdf8';
   };
   reader.readAsText(file, 'UTF-8');
@@ -63,6 +65,8 @@ function render(st) {
   if (!st || st.status !== 'ok') return;
   document.getElementById('r-pc').textContent = `${st.pc}.${st.slot}`;
   document.getElementById('r-omega').textContent = st.omega;
+  document.getElementById('r-sdec').textContent = st.s;
+  document.getElementById('r-sfp').textContent = `(${(st.s / 14348907).toFixed(6)})`;
   document.getElementById('r-strits').textContent = st.s_trits;
   document.getElementById('r-stack').textContent = JSON.stringify(st.call_stack);
   document.getElementById('term').textContent = st.uart_tx;
@@ -89,7 +93,7 @@ function render(st) {
       window._prevMem[m.addr] = m.hex;
       const isPc = (m.addr === st.pc);
       const bg = changed ? 'background:#065f46;color:#ecfdf5;font-weight:bold;' : (isPc ? 'background:#1e3a8a;color:#93c5fd;' : (m.used ? 'color:#e2e8f0;' : 'color:#475569;'));
-      return `<div style="white-space:pre;${bg}">[${String(m.addr).padStart(4, '0')}]  ${m.hex}  |  <span style="color:#a78bfa">${m.trits}</span>  |  ${m.val}</div>`;
+      return `<div title="Setun FP пара [${m.addr},${m.addr+1}] = ${m.fp_pair}" style="white-space:pre;${bg}">[${String(m.addr).padStart(4, '0')}] ${m.hex} | <span style="color:#a78bfa">${m.trits}</span> | ${m.val} | <span style="color:#38bdf8">${m.flt}</span></div>`;
     }).join('');
   }
 
@@ -107,6 +111,7 @@ function render(st) {
 
 async function loadCode() {
   const src = document.getElementById('editor').value;
+  localStorage.setItem('trv20_last_src', src);
   const res = await fetch('/api/load', { method: 'POST', body: JSON.stringify({ src }) });
   const data = await res.json();
   if (data.status === 'error') {
@@ -121,6 +126,12 @@ async function loadCode() {
   }
 }
 
+async function switchTarget(key) {
+  const res = await fetch('/api/target', { method: 'POST', body: JSON.stringify({ target: key }) });
+  const data = await res.json();
+  document.getElementById('status').textContent = `🎯 Цель: ${data.target}`;
+  render(data);
+}
 async function resetCpu() {
   window._prevRegs = {}; window._prevMem = {};
   const res = await fetch('/api/reset', { method: 'POST' });
@@ -171,9 +182,16 @@ function makeResizer(resId, topId, botId) {
 async function init() {
   makeResizer("resizer-left", "left-top", "left-bot");
   makeResizer("resizer-right", "right-top", "right-bot");
-  const res = await fetch('/api/default_src');
-  const data = await res.json();
-  document.getElementById('editor').value = data.src;
+  const savedSrc = localStorage.getItem('trv20_last_src');
+  const savedName = localStorage.getItem('trv20_last_file');
+  if (savedSrc) {
+    document.getElementById('editor').value = savedSrc;
+    if (savedName) document.getElementById('cur-file').textContent = savedName;
+  } else {
+    const res = await fetch('/api/default_src');
+    const data = await res.json();
+    document.getElementById('editor').value = data.src;
+  }
   const names = ["0", "S", "R", "F", "S_BASE", "S_LINK", "ra", "sp", "gp", "B-", "I-", "B0", "I0", "B+", "I+", "a3", "a4", "a5", "a6", "a7", "s0", "s1", "s2", "s3", "s4", "s5", "s6"];
   document.getElementById('reg-grid').innerHTML = names.map((al, i) => {
     const cls = (i >= 1 && i <= 5) ? 'setun' : ((i >= 9 && i <= 14) ? 'arr' : '');

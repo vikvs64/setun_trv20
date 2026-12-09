@@ -89,3 +89,20 @@ def parse_literal(tok: str) -> int:
             raise ValueError(f"Трайт '{p}' вне диапазона в {tok}")
         word |= (raw_b & 0xFF) << (idx * 8)
     return word
+
+def decode_trv20_float(word: int) -> tuple[float, float, int]:
+    """Декодирует 20-тритное слово как TRV20-Float: [19:15] exp (5т), [14:0] mant (15т, масштаб 3^13)."""
+    t = unpack_word_to_trits(word)
+    mant_raw = trits_to_int(t[0:15])
+    exp_val = trits_to_int(t[15:20])
+    mant_f = mant_raw / POW3[13]
+    val = mant_f * (3.0 ** exp_val) if -60 <= exp_val <= 60 else float("inf")
+    return val, mant_f, exp_val
+
+def decode_setun_fp_pair(mant_word: int, exp_word: int) -> tuple[float, float, int]:
+    """Декодирует пару слов Сетуни (мантисса 3^15 + порядок 3^p)."""
+    mant_raw = trits_to_int(unpack_word_to_trits(mant_word)[:18])
+    exp_val = trits_to_int(unpack_word_to_trits(exp_word)[:18])
+    mant_f = mant_raw / POW3[15]
+    val = mant_f * (3.0 ** exp_val) if -60 <= exp_val <= 60 else float("inf")
+    return val, mant_f, exp_val
