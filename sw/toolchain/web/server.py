@@ -1,4 +1,4 @@
-import json, os, webbrowser
+import glob, json, os, webbrowser
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from ..asm.assembler import assemble
 from ..asm.disassembler import disasm_word
@@ -26,12 +26,12 @@ session = IdeSession()
 
 def build_snapshot() -> dict:
     snap = session.target.get_state_dict()
-    c = session.target.cpu
+    mem_map = session.target.cpu.mem if hasattr(session.target, "cpu") else session.target.cached_mem
     snap["target_key"] = session.active_key
     snap["listing"] = session.listing
     snap["mem_dump"] = [
-        {"addr": a, "hex": f"0x{c.mem[a]:08X}", "disasm": disasm_word(c.mem[a])}
-        for a in sorted(c.mem.keys())[:128]
+        {"addr": a, "hex": f"0x{mem_map[a]:08X}", "disasm": disasm_word(mem_map[a])}
+        for a in sorted(mem_map.keys())[:128]
     ]
     return snap
 
@@ -66,6 +66,9 @@ class IdeHandler(SimpleHTTPRequestHandler):
         elif self.path == "/api/default_src":
             src = open(DEFAULT_ASM, encoding="utf-8").read() if os.path.exists(DEFAULT_ASM) else ""
             self._send_json({"src": src})
+        elif self.path == "/api/ports":
+            ports = sorted(glob.glob("/dev/ttyUSB*") + glob.glob("/dev/ttyACM*"))
+            self._send_json({"ports": ports, "active_port": session.targets["fpga"].port})
         elif self.path == "/api/state":
             self._send_json(build_snapshot())
 
@@ -75,6 +78,8 @@ class IdeHandler(SimpleHTTPRequestHandler):
 
         if self.path == "/api/target":
             key = payload.get("target", "sim")
+            if "port" in payload and payload["port"]:
+                session.targets["fpga"].set_port(payload["port"])
             if key in session.targets:
                 session.active_key = key
             self._send_json(build_snapshot())

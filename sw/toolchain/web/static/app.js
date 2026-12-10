@@ -126,8 +126,41 @@ async function loadCode() {
   }
 }
 
+async function refreshPorts() {
+  const res = await fetch('/api/ports');
+  const data = await res.json();
+  const sel = document.getElementById('port-sel');
+  if (!sel || !data.ports.length) return;
+  const saved = localStorage.getItem('trv20_tty_port') || data.active_port;
+  sel.innerHTML = data.ports.map(p => `<option value="${p}" ${p === saved ? "selected" : ""}>${p}</option>`).join('');
+}
+async function switchPort(port) {
+  localStorage.setItem('trv20_tty_port', port);
+  const tgt = document.getElementById('target-sel').value;
+  const res = await fetch('/api/target', { method: 'POST', body: JSON.stringify({ target: tgt, port }) });
+  const data = await res.json();
+  document.getElementById('status').textContent = `🔌 Порт: ${port}`;
+  render(data);
+}
+async function refreshPorts() {
+  const res = await fetch('/api/ports');
+  const data = await res.json();
+  const sel = document.getElementById('port-sel');
+  if (!sel || !data.ports.length) return;
+  const saved = localStorage.getItem('trv20_tty_port') || data.active_port;
+  sel.innerHTML = data.ports.map(p => `<option value="${p}" ${p === saved ? "selected" : ""}>${p}</option>`).join('');
+}
+async function switchPort(port) {
+  localStorage.setItem('trv20_tty_port', port);
+  const tgt = document.getElementById('target-sel').value;
+  const res = await fetch('/api/target', { method: 'POST', body: JSON.stringify({ target: tgt, port }) });
+  const data = await res.json();
+  document.getElementById('status').textContent = `🔌 Порт: ${port}`;
+  render(data);
+}
 async function switchTarget(key) {
-  const res = await fetch('/api/target', { method: 'POST', body: JSON.stringify({ target: key }) });
+  const port = document.getElementById('port-sel').value;
+  const res = await fetch('/api/target', { method: 'POST', body: JSON.stringify({ target: key, port }) });
   const data = await res.json();
   document.getElementById('status').textContent = `🎯 Цель: ${data.target}`;
   render(data);
@@ -182,6 +215,8 @@ function makeResizer(resId, topId, botId) {
 async function init() {
   makeResizer("resizer-left", "left-top", "left-bot");
   makeResizer("resizer-right", "right-top", "right-bot");
+  await refreshPorts();
+  await refreshPorts();
   const savedSrc = localStorage.getItem('trv20_last_src');
   const savedName = localStorage.getItem('trv20_last_file');
   if (savedSrc) {

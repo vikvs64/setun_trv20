@@ -20,6 +20,10 @@
     <option value="sim">Target: Sim CPU (Python)</option>
     <option value="fpga">Target: FPGA PZ-A7100-KFB</option>
   </select>
+  <select id="port-sel" onchange="switchPort(this.value)" onfocus="refreshPorts()" title="Выбор последовательного порта платы" style="background:#0f172a;color:#38bdf8;border:1px solid #334155;border-radius:5px;padding:5px 8px;font-size:12px;">
+    <option value="/dev/ttyUSB1">/dev/ttyUSB1</option>
+  </select>
+
   <span id="status" class="status-text">Готов к работе</span>
 </div>
 

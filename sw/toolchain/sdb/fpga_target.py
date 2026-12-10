@@ -23,7 +23,7 @@ class FpgaUartTarget(SdbTarget):
     CMD_WRITE_MEM  = 0x21
     CMD_SET_BP     = 0x30
 
-    def __init__(self, port: str = "/dev/ttyUSB0", baud: int = 115200):
+    def __init__(self, port: str = "/dev/ttyUSB1", baud: int = 115200):
         self.port = port
         self.baud = baud
         self.ser = None
@@ -36,6 +36,13 @@ class FpgaUartTarget(SdbTarget):
         self.cached_hit_bp = False
         self.cached_regs = [0] * 27
         self.cached_mem: dict[int, int] = {}
+
+    def set_port(self, port: str) -> None:
+        if self.port != port:
+            if self.ser and self.ser.is_open:
+                self.ser.close()
+            self.ser = None
+            self.port = port
 
     def _ensure_open(self):
         if self.ser and self.ser.is_open:
