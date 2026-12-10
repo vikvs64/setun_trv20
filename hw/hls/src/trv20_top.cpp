@@ -1,50 +1,58 @@
-#include "trv20_types.hpp"
-#include "trv20_codec.hpp"
-#include "trv20_decoder.hpp"
-#include "trv20_agu.hpp"
-#include "trv20_alu.hpp"
-void trv20_core_hls(pword_t *mem, int32_t boot_pc, uint32_t max_steps, pword_t *debug_s) {
-    #pragma HLS INTERFACE m_axi port=mem offset=slave bundle=gmem depth=65536
-    #pragma HLS INTERFACE s_axilite port=boot_pc
-    #pragma HLS INTERFACE s_axilite port=max_steps
-    #pragma HLS INTERFACE s_axilite port=debug_s
-    #pragma HLS INTERFACE s_axilite port=return
-    pword_t regs[27];
-    #pragma HLS ARRAY_PARTITION variable=regs complete
-    for (int i = 0; i < 27; i++) {
-        #pragma HLS UNROLL
-        regs[i] = 0x79797979;
+#include "../include/trv20_types.hpp"
+#include "../include/trv20_mcu.hpp"
+#include "../include/trv20_cdu.hpp"
+#include "../include/trv20_cpu.hpp"
+
+// Верхний модуль TRV20 SoC Core: [1] CPU + [2] CDU + [3] MCU
+void trv20_soc_top(
+    hls::stream<uint8_t> &cdu_uart_rx,
+    hls::stream<uint8_t> &cdu_uart_tx,
+    mem_word32_t          ram_bram[16384],
+    volatile uint32_t    *perif_axi,
+    volatile uint32_t    *ddr_axi,
+    uint32_t             *debug_pc_out,
+    uint8_t              *debug_halted_out
+) {
+#pragma HLS INTERFACE axis port=cdu_uart_rx
+#pragma HLS INTERFACE axis port=cdu_uart_tx
+#pragma HLS INTERFACE bram port=ram_bram
+#pragma HLS INTERFACE m_axi port=perif_axi offset=direct bundle=M_AXI_PERIF depth=256
+#pragma HLS INTERFACE m_axi port=ddr_axi   offset=direct bundle=M_AXI_DDR   depth=1024
+#pragma HLS INTERFACE ap_none port=debug_pc_out
+#pragma HLS INTERFACE ap_none port=debug_halted_out
+#pragma HLS INTERFACE ap_ctrl_none port=return
+
+    static bool initialized = false;
+    static CpuContext cpu;
+    static CpuDebugState dbg;
+    static CduContext cdu;
+
+    if (!initialized) {
+        cpu_init(cpu, dbg);
+        cdu.cpu_running = false;
+        cdu.step_budget = 0;
+        for (int i = 0; i < 4; i++) cdu.bp[i] = {false, 0, 0};
+        initialized = true;
     }
-    int32_t pc = boot_pc;
-    ap_uint<1> slot_sel = 0;
-    trit_t omega = T_ZERO;
-    uint32_t steps = 0;
-    MAIN_LOOP: while (true) {
-        #pragma HLS PIPELINE off
-        if (max_steps != 0 && steps >= max_steps) break;
-        steps++;
-        regs[REG_ZERO] = 0x79797979;
-        uint32_t safe_pc = (uint32_t)pc & 0xFFFF;
-        tword_t inst = unpack_word(mem[safe_pc]);
-        DecodedInst d = decode_instruction(inst, slot_sel, omega);
-        if (d.is_halt) break;
-        tword_t op_a = unpack_word(regs[d.rs1]);
-        tword_t op_b = unpack_word(regs[d.rs2]);
-        uint8_t b_idx = d.is_setun ? REG_SBASE : (d.pair_id == 0 ? REG_BM : (d.pair_id == 1 ? REG_B0 : REG_BP));
-        uint8_t i_idx = d.is_setun ? REG_F : (b_idx + 1);
-        AguResult agu = compute_address(d, unpack_word(regs[b_idx]), unpack_word(regs[i_idx]));
-        uint32_t safe_addr = (uint32_t)agu.eff_addr & 0xFFFF;
-        if (d.mem_read) op_b = unpack_word(mem[safe_addr]);
-        if (d.mem_write) mem[safe_addr] = pack_word(op_b);
-        AluResult alu = execute_alu(d.alu_op, op_a, op_b, d.is_setun);
-        if (d.reg_we && d.rd != REG_ZERO) {
-            regs[d.rd] = pack_word(alu.data);
-            omega = alu.omega;
+
+    // 1. Обработка команд отладчика sdb через CDU (высший приоритет)
+    cdu_service_uart(cdu_uart_rx, cdu_uart_tx, cdu, dbg, cpu.regs, ram_bram, perif_axi, ddr_axi);
+
+    // 2. Выполнение такта CPU, если разрешено из CDU и нет срабатывания Breakpoint
+    if (cdu.cpu_running && cdu.step_budget > 0 && !dbg.halted) {
+        cpu_step_once(cpu, dbg, ram_bram, perif_axi, ddr_axi);
+        cdu.step_budget--;
+        for (int i = 0; i < 4; i++) {
+            if (cdu.bp[i].enabled && cdu.bp[i].pc == dbg.pc && cdu.bp[i].slot == dbg.slot) {
+                dbg.hit_bp = true;
+                cdu.cpu_running = false;
+            }
         }
-        if (agu.update_index) regs[agu.index_reg_addr] = pack_word(agu.new_index_val);
-        if (d.branch_en) { pc = agu.eff_addr; slot_sel = 0; }
-        else if (d.is_setun && slot_sel == 0) { slot_sel = 1; }
-        else { slot_sel = 0; pc++; }
+        if (dbg.halted || cdu.step_budget == 0) {
+            cdu.cpu_running = false;
+        }
     }
-    *debug_s = regs[REG_S];
+
+    *debug_pc_out = dbg.pc;
+    *debug_halted_out = dbg.halted ? 1 : 0;
 }
