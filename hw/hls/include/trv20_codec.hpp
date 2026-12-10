@@ -3,7 +3,25 @@
 
 #include "trv20_types.hpp"
 
-// Кодирование 5 тритов (10 бит) в 1 трайт (8 бит, 0..242) за 1 такт LUT
+static const uint16_t TRYTE_DEC_LUT[243] = {
+    0x000, 0x001, 0x002, 0x004, 0x005, 0x006, 0x008, 0x009, 0x00A, 0x010, 0x011, 0x012, 0x014, 0x015, 0x016, 0x018,
+    0x019, 0x01A, 0x020, 0x021, 0x022, 0x024, 0x025, 0x026, 0x028, 0x029, 0x02A, 0x040, 0x041, 0x042, 0x044, 0x045,
+    0x046, 0x048, 0x049, 0x04A, 0x050, 0x051, 0x052, 0x054, 0x055, 0x056, 0x058, 0x059, 0x05A, 0x060, 0x061, 0x062,
+    0x064, 0x065, 0x066, 0x068, 0x069, 0x06A, 0x080, 0x081, 0x082, 0x084, 0x085, 0x086, 0x088, 0x089, 0x08A, 0x090,
+    0x091, 0x092, 0x094, 0x095, 0x096, 0x098, 0x099, 0x09A, 0x0A0, 0x0A1, 0x0A2, 0x0A4, 0x0A5, 0x0A6, 0x0A8, 0x0A9,
+    0x0AA, 0x100, 0x101, 0x102, 0x104, 0x105, 0x106, 0x108, 0x109, 0x10A, 0x110, 0x111, 0x112, 0x114, 0x115, 0x116,
+    0x118, 0x119, 0x11A, 0x120, 0x121, 0x122, 0x124, 0x125, 0x126, 0x128, 0x129, 0x12A, 0x140, 0x141, 0x142, 0x144,
+    0x145, 0x146, 0x148, 0x149, 0x14A, 0x150, 0x151, 0x152, 0x154, 0x155, 0x156, 0x158, 0x159, 0x15A, 0x160, 0x161,
+    0x162, 0x164, 0x165, 0x166, 0x168, 0x169, 0x16A, 0x180, 0x181, 0x182, 0x184, 0x185, 0x186, 0x188, 0x189, 0x18A,
+    0x190, 0x191, 0x192, 0x194, 0x195, 0x196, 0x198, 0x199, 0x19A, 0x1A0, 0x1A1, 0x1A2, 0x1A4, 0x1A5, 0x1A6, 0x1A8,
+    0x1A9, 0x1AA, 0x200, 0x201, 0x202, 0x204, 0x205, 0x206, 0x208, 0x209, 0x20A, 0x210, 0x211, 0x212, 0x214, 0x215,
+    0x216, 0x218, 0x219, 0x21A, 0x220, 0x221, 0x222, 0x224, 0x225, 0x226, 0x228, 0x229, 0x22A, 0x240, 0x241, 0x242,
+    0x244, 0x245, 0x246, 0x248, 0x249, 0x24A, 0x250, 0x251, 0x252, 0x254, 0x255, 0x256, 0x258, 0x259, 0x25A, 0x260,
+    0x261, 0x262, 0x264, 0x265, 0x266, 0x268, 0x269, 0x26A, 0x280, 0x281, 0x282, 0x284, 0x285, 0x286, 0x288, 0x289,
+    0x28A, 0x290, 0x291, 0x292, 0x294, 0x295, 0x296, 0x298, 0x299, 0x29A, 0x2A0, 0x2A1, 0x2A2, 0x2A4, 0x2A5, 0x2A6,
+    0x2A8, 0x2A9, 0x2AA
+};
+
 inline tryte_byte_t encode_tryte5(tryte_trits_t t5) {
 #pragma HLS INLINE
     const uint8_t w[5] = {1, 3, 9, 27, 81};
@@ -11,38 +29,21 @@ inline tryte_byte_t encode_tryte5(tryte_trits_t t5) {
     for (int i = 0; i < 5; i++) {
 #pragma HLS UNROLL
         trit_t tr = t5.range(i * 2 + 1, i * 2);
-        uint8_t digit = (tr == TRIT_POS) ? 2 : ((tr == TRIT_ZERO) ? 1 : 0);
-        acc += digit * w[i];
+        acc += (tr == TRIT_POS) ? (uint8_t)(w[i] << 1) : ((tr == TRIT_ZERO) ? w[i] : (uint8_t)0);
     }
     return acc;
 }
 
-// Декодирование 1 трайта (8 бит) в 5 тритов (10 бит) и выделение тега (243..255)
 inline tryte_trits_t decode_tryte5(tryte_byte_t b, TryteTag &tag) {
 #pragma HLS INLINE
     if (b > TRYTE_MAX) {
         tag = static_cast<TryteTag>((uint8_t)b);
-        // Возвращаем '00000' при теге
-        tryte_trits_t z = 0;
-        for (int i = 0; i < 5; i++) {
-#pragma HLS UNROLL
-            z.range(i * 2 + 1, i * 2) = TRIT_ZERO;
-        }
-        return z;
+        return 0x155;
     }
     tag = TAG_NONE;
-    uint8_t rem = b;
-    tryte_trits_t res = 0;
-    for (int i = 0; i < 5; i++) {
-#pragma HLS UNROLL
-        uint8_t d = rem % 3;
-        rem = rem / 3;
-        res.range(i * 2 + 1, i * 2) = (d == 2) ? TRIT_POS : ((d == 1) ? TRIT_ZERO : TRIT_NEG);
-    }
-    return res;
+    return TRYTE_DEC_LUT[(uint8_t)b];
 }
 
-// Упаковка 20-тритного слова (40 бит) в 32-битное слово памяти (4 трайта)
 inline mem_word32_t pack_word20_to_u32(word20_t w20) {
 #pragma HLS INLINE
     mem_word32_t out = 0;
@@ -53,7 +54,6 @@ inline mem_word32_t pack_word20_to_u32(word20_t w20) {
     return out;
 }
 
-// Распаковка 32-битного слова памяти в 20 тритов (40 бит) + старший тег
 inline word20_t unpack_u32_to_word20(mem_word32_t raw, TryteTag &word_tag) {
 #pragma HLS INLINE
     word20_t w20 = 0;
@@ -67,32 +67,23 @@ inline word20_t unpack_u32_to_word20(mem_word32_t raw, TryteTag &word_tag) {
     return w20;
 }
 
-// Конверсия 6 уравновешенных тритов (12 бит) в число 0..728 для моста периферии (3x6 трит)
 inline uint16_t decode_6trits_u10(ap_uint<12> t6) {
 #pragma HLS INLINE
-    const uint16_t w[6] = {1, 3, 9, 27, 81, 243};
-    uint16_t acc = 0;
-    for (int i = 0; i < 6; i++) {
-#pragma HLS UNROLL
-        trit_t tr = t6.range(i * 2 + 1, i * 2);
-        uint16_t d = (tr == TRIT_POS) ? 2 : ((tr == TRIT_ZERO) ? 1 : 0);
-        acc += d * w[i];
-    }
-    return acc;
+    uint16_t lo5 = encode_tryte5(t6.range(9, 0));
+    trit_t t5 = t6.range(11, 10);
+    return lo5 + ((t5 == TRIT_POS) ? 486 : ((t5 == TRIT_ZERO) ? 243 : 0));
 }
 
-// Упаковка байта/кода 0..728 обратно в 6 уравновешенных тритов (12 бит)
 inline ap_uint<12> encode_u10_to_6trits(uint16_t val) {
 #pragma HLS INLINE
-    uint16_t rem = (val > 728) ? 728 : val;
+    uint16_t v = (val > 728) ? 728 : val;
+    trit_t top = TRIT_NEG;
+    if (v >= 486) { v -= 486; top = TRIT_POS; }
+    else if (v >= 243) { v -= 243; top = TRIT_ZERO; }
     ap_uint<12> res = 0;
-    for (int i = 0; i < 6; i++) {
-#pragma HLS UNROLL
-        uint16_t d = rem % 3;
-        rem = rem / 3;
-        res.range(i * 2 + 1, i * 2) = (d == 2) ? TRIT_POS : ((d == 1) ? TRIT_ZERO : TRIT_NEG);
-    }
+    res.range(9, 0) = TRYTE_DEC_LUT[v];
+    res.range(11, 10) = top;
     return res;
 }
 
-#endif // TRV20_CODEC_HPP
+#endif

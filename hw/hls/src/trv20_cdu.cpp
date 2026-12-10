@@ -69,6 +69,7 @@ void cdu_service_uart(
     }
     else if (cmd == CDU_CMD_READ_REGS) {
         for (int i = 0; i < 27; i++) {
+#pragma HLS PIPELINE off
             uart_send_u32(uart_tx, (uint32_t)pack_word20_to_u32(regs[i]));
         }
     }
@@ -85,6 +86,7 @@ void cdu_service_uart(
         uint32_t addr = uart_recv_u32(uart_rx);
         uint16_t count = uart_rx.read();
         for (uint16_t i = 0; i < count; i++) {
+#pragma HLS PIPELINE off
             McuRequest req = {true, false, true, addr + (i * 4), 0, 0};
             McuResponse resp = mcu_transact(req, ram_bram, perif_axi, ddr_axi);
             uart_send_u32(uart_tx, (uint32_t)resp.rdata_u32);
@@ -94,6 +96,7 @@ void cdu_service_uart(
         uint32_t addr = uart_recv_u32(uart_rx);
         uint16_t count = uart_rx.read();
         for (uint16_t i = 0; i < count; i++) {
+#pragma HLS PIPELINE off
             uint32_t word = uart_recv_u32(uart_rx);
             McuRequest req = {true, true, true, addr + (i * 4), 0, word};
             mcu_transact(req, ram_bram, perif_axi, ddr_axi);

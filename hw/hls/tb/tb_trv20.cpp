@@ -3,12 +3,11 @@
 #include "../include/trv20_types.hpp"
 #include "../include/trv20_codec.hpp"
 
-void trv20_soc_top(
+void trv20_core_hls(
     hls::stream<uint8_t> &cdu_uart_rx,
     hls::stream<uint8_t> &cdu_uart_tx,
     mem_word32_t          ram_bram[16384],
-    volatile uint32_t    *perif_axi,
-    volatile uint32_t    *ddr_axi,
+    volatile uint32_t    *gmem,
     uint32_t             *debug_pc_out,
     uint8_t              *debug_halted_out
 );
@@ -61,23 +60,23 @@ int main() {
 
     rx.write(CDU_CMD_WRITE_MEM); send_u32(rx, 0); rx.write(2);
     send_u32(rx, prog0); send_u32(rx, prog1);
-    trv20_soc_top(rx, tx, ram, perif, ddr, &pc_out, &halted_out);
+    trv20_core_hls(rx, tx, ram, perif, &pc_out, &halted_out);
     if (tx.read() != 0x06) return 1;
 
     rx.write(CDU_CMD_WRITE_MEM); send_u32(rx, 40); rx.write(2);
     send_u32(rx, 0x79797992); // [10] = 25
     send_u32(rx, 0x7979798A); // [11] = 17
-    trv20_soc_top(rx, tx, ram, perif, ddr, &pc_out, &halted_out);
+    trv20_core_hls(rx, tx, ram, perif, &pc_out, &halted_out);
     if (tx.read() != 0x06) return 2;
 
     // 2. Установка аппаратной точки останова BP0 на [PC=1, slot=0]
     rx.write(CDU_CMD_SET_BP); rx.write(0); rx.write(1); rx.write(0); send_u32(rx, 1);
-    trv20_soc_top(rx, tx, ram, perif, ddr, &pc_out, &halted_out);
+    trv20_core_hls(rx, tx, ram, perif, &pc_out, &halted_out);
     if (tx.read() != 0x06) return 3;
 
     // 3. Запуск RUN: ядро должно выполнить оба слота PC=0 и остановиться на BP0 (PC=1.0)
     rx.write(CDU_CMD_RUN);
-    for (int t = 0; t < 10; t++) trv20_soc_top(rx, tx, ram, perif, ddr, &pc_out, &halted_out);
+    for (int t = 0; t < 10; t++) trv20_core_hls(rx, tx, ram, perif, &pc_out, &halted_out);
     if (pc_out != 1 || halted_out != 0) {
         std::cerr << "FAIL: Expected stop at BP0 (PC=1), got PC=" << pc_out << std::endl;
         return 4;
@@ -85,7 +84,7 @@ int main() {
 
     // 4. Чтение всех 27 регистров через CDU и проверка t1 (S) == 42 (0x797979A3)
     rx.write(CDU_CMD_READ_REGS);
-    trv20_soc_top(rx, tx, ram, perif, ddr, &pc_out, &halted_out);
+    trv20_core_hls(rx, tx, ram, perif, &pc_out, &halted_out);
     uint32_t regs_raw[27];
     for (int i = 0; i < 27; i++) regs_raw[i] = recv_u32(tx);
     if (regs_raw[1] != 0x797979A3) {
@@ -95,11 +94,11 @@ int main() {
 
     // 5. Дошагиваем ST 12 и HALT, проверяем ячейку памяти [12] == 42
     rx.write(CDU_CMD_STEP); send_u32(rx, 2);
-    for (int t = 0; t < 4; t++) trv20_soc_top(rx, tx, ram, perif, ddr, &pc_out, &halted_out);
+    for (int t = 0; t < 4; t++) trv20_core_hls(rx, tx, ram, perif, &pc_out, &halted_out);
     if (halted_out != 1) return 6;
 
     rx.write(CDU_CMD_READ_MEM); send_u32(rx, 48); rx.write(1);
-    trv20_soc_top(rx, tx, ram, perif, ddr, &pc_out, &halted_out);
+    trv20_core_hls(rx, tx, ram, perif, &pc_out, &halted_out);
     uint32_t res_mem = recv_u32(tx);
     if (res_mem != 0x797979A3) {
         std::cerr << "FAIL: Expected MEM[12]=42 (0x797979A3), got 0x" << std::hex << res_mem << std::endl;
