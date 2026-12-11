@@ -1,5 +1,5 @@
 import struct
-from ..core.ternary import trits_to_int, unpack_word_to_trits, format_trits20, decode_trv20_float, decode_setun_fp_pair
+from ..core.ternary import trits_to_int, int_to_trits, pack_word_from_trits, unpack_word_to_trits, format_trits20, decode_trv20_float, decode_setun_fp_pair
 from ..core.isa import REG_ABI
 from .backend import SdbTarget
 
@@ -111,14 +111,14 @@ class FpgaUartTarget(SdbTarget):
             for bid, val in self.bp_slots.items():
                 if val == key:
                     self.bp_slots[bid] = None
-                    self.ser.write(bytes([self.CMD_SET_BP, bid, 0, slot]) + struct.pack("<I", addr))
+                    self.ser.write(bytes([self.CMD_SET_BP, bid, 0, slot]) + struct.pack("<I", pack_word_from_trits(int_to_trits(addr, 20))))
                     self.ser.read(1)
             return False
         for bid, val in self.bp_slots.items():
             if val is None:
                 self.bp_slots[bid] = key
                 self.breakpoints.add(key)
-                self.ser.write(bytes([self.CMD_SET_BP, bid, 1, slot]) + struct.pack("<I", addr))
+                self.ser.write(bytes([self.CMD_SET_BP, bid, 1, slot]) + struct.pack("<I", pack_word_from_trits(int_to_trits(addr, 20))))
                 self.ser.read(1)
                 return True
         raise RuntimeError("Все 4 аппаратные точки останова CDU (BP0..BP3) заняты")

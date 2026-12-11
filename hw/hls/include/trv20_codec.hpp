@@ -36,6 +36,7 @@ inline tryte_byte_t encode_tryte5(tryte_trits_t t5) {
 
 inline tryte_trits_t decode_tryte5(tryte_byte_t b, TryteTag &tag) {
 #pragma HLS INLINE
+#pragma HLS BIND_STORAGE variable=TRYTE_DEC_LUT type=rom_1p impl=lutram
     if (b > TRYTE_MAX) {
         tag = static_cast<TryteTag>((uint8_t)b);
         return 0x155;

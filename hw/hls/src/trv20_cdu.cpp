@@ -1,116 +1,78 @@
 #include "../include/trv20_cdu.hpp"
-#include "../include/trv20_codec.hpp"
 
-static void uart_send_u32(hls::stream<uint8_t> &tx, uint32_t val) {
+static void send_u32(hls::stream<uint8_t> &tx, uint32_t v) {
 #pragma HLS INLINE
-    tx.write((uint8_t)(val & 0xFF));
-    tx.write((uint8_t)((val >> 8) & 0xFF));
-    tx.write((uint8_t)((val >> 16) & 0xFF));
-    tx.write((uint8_t)((val >> 24) & 0xFF));
+    tx.write(v & 0xFF); tx.write((v >> 8) & 0xFF);
+    tx.write((v >> 16) & 0xFF); tx.write((v >> 24) & 0xFF);
 }
 
-static uint32_t uart_recv_u32(hls::stream<uint8_t> &rx) {
+static uint32_t recv_u32(hls::stream<uint8_t> &rx) {
 #pragma HLS INLINE
-    uint32_t b0 = rx.read();
-    uint32_t b1 = rx.read();
-    uint32_t b2 = rx.read();
-    uint32_t b3 = rx.read();
+    uint32_t b0 = rx.read(), b1 = rx.read(), b2 = rx.read(), b3 = rx.read();
     return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24);
 }
 
-static void send_status(hls::stream<uint8_t> &tx, const CpuDebugState &dbg) {
-    uint8_t flags = (dbg.halted ? 1 : 0) | (dbg.hit_bp ? 2 : 0) | ((dbg.slot & 1) << 2) | ((dbg.omega & 3) << 3);
-    tx.write(flags);
-    uart_send_u32(tx, dbg.pc);
-}
-
-void cdu_service_uart(
-    hls::stream<uint8_t> &uart_rx,
-    hls::stream<uint8_t> &uart_tx,
-    CduContext           &ctx,
-    CpuDebugState        &dbg,
-    word20_t              regs[27],
-    mem_word32_t         *ram_bram,
-    volatile uint32_t    *perif_axi,
-    volatile uint32_t    *ddr_axi
+void trv20_cdu_hls(
+    hls::stream<uint8_t> &uart_rx, hls::stream<uint8_t> &uart_tx,
+    uint32_t cpu_taddr, uint32_t cpu_twdata, uint8_t cpu_twe, uint32_t *cpu_trdata,
+    uint32_t *mcu_taddr, uint32_t *mcu_twdata, uint8_t *mcu_twe, uint32_t mcu_trdata,
+    uint8_t *cpu_dbg_cmd, uint8_t *cpu_dbg_reg_idx, uint32_t *cpu_dbg_reg_wdata,
+    uint32_t cpu_dbg_reg_rdata, uint32_t cpu_dbg_pc, uint8_t cpu_dbg_status
 ) {
-#pragma HLS INLINE off
-    if (uart_rx.empty()) return;
+#pragma HLS INTERFACE axis port=uart_rx
+#pragma HLS INTERFACE axis port=uart_tx
+#pragma HLS INTERFACE s_axilite port=cpu_taddr bundle=s_axi_cpu_tbus
+#pragma HLS INTERFACE s_axilite port=cpu_twdata bundle=s_axi_cpu_tbus
+#pragma HLS INTERFACE s_axilite port=cpu_twe bundle=s_axi_cpu_tbus
+#pragma HLS INTERFACE s_axilite port=cpu_trdata bundle=s_axi_cpu_tbus
+#pragma HLS INTERFACE ap_ctrl_none port=return
+#pragma HLS INTERFACE ap_none port=mcu_taddr
+#pragma HLS INTERFACE ap_none port=mcu_twdata
+#pragma HLS INTERFACE ap_none port=mcu_twe
+#pragma HLS INTERFACE ap_none port=mcu_trdata
+#pragma HLS INTERFACE ap_none port=cpu_dbg_cmd
+#pragma HLS INTERFACE ap_none port=cpu_dbg_reg_idx
+#pragma HLS INTERFACE ap_none port=cpu_dbg_reg_wdata
+#pragma HLS INTERFACE ap_none port=cpu_dbg_reg_rdata
+#pragma HLS INTERFACE ap_none port=cpu_dbg_pc
+#pragma HLS INTERFACE ap_none port=cpu_dbg_status
 
-    uint8_t cmd = uart_rx.read();
-    if (cmd == CDU_CMD_PING) {
-        uart_tx.write(0x54); // 'T' (TRV20 CDU Ready)
+    static bool bp_en[4] = {false, false, false, false};
+    static uint32_t bp_pc[4] = {0, 0, 0, 0};
+    static uint8_t bp_sl[4] = {0, 0, 0, 0};
+    static bool running = false, reading_regs = false;
+    static uint32_t step_budget = 0, mem_addr = 0;
+    static uint16_t mem_rem = 0;
+    static uint8_t mem_cmd = 0, reg_cnt = 0;
+
+    *mcu_taddr = cpu_taddr; *mcu_twdata = cpu_twdata; *mcu_twe = cpu_twe;
+    *cpu_trdata = mcu_trdata;
+    uint8_t out_cmd = CPU_DBG_NOP, out_ridx = 0; uint32_t out_rwdata = 0;
+
+    if (reading_regs) {
+        out_ridx = reg_cnt; send_u32(uart_tx, cpu_dbg_reg_rdata);
+        reg_cnt++; if (reg_cnt >= 27) reading_regs = false;
+    } else if (mem_rem > 0) {
+        *mcu_taddr = mem_addr;
+        if (mem_cmd == CDU_CMD_WRITE_MEM) { *mcu_twdata = recv_u32(uart_rx); *mcu_twe = 1; }
+        else { *mcu_twe = 0; send_u32(uart_tx, mcu_trdata); }
+        mem_addr++; mem_rem--;
+        if (mem_rem == 0 && mem_cmd == CDU_CMD_WRITE_MEM) uart_tx.write(0x06);
+    } else if (!uart_rx.empty()) {
+        uint8_t c = uart_rx.read();
+        if (c == CDU_CMD_PING) uart_tx.write(0x54);
+        else if (c == CDU_CMD_HALT) { running = false; step_budget = 0; out_cmd = CPU_DBG_HALT; uart_tx.write(cpu_dbg_status); send_u32(uart_tx, cpu_dbg_pc); }
+        else if (c == CDU_CMD_STEP) { uint32_t s = recv_u32(uart_rx); running = true; step_budget = s ? s : 1; out_cmd = CPU_DBG_STEP; }
+        else if (c == CDU_CMD_RUN)  { running = true; step_budget = 0xFFFFFFFFU; out_cmd = CPU_DBG_RUN; }
+        else if (c == CDU_CMD_RESET){ running = false; step_budget = 0; out_cmd = CPU_DBG_RESET; uart_tx.write(0); send_u32(uart_tx, 0x79797979U); }
+        else if (c == CDU_CMD_READ_REGS) { reading_regs = true; reg_cnt = 0; }
+        else if (c == CDU_CMD_WRITE_REG) { out_ridx = uart_rx.read(); out_rwdata = recv_u32(uart_rx); out_cmd = CPU_DBG_WRITE_REG; uart_tx.write(0x06); }
+        else if (c == CDU_CMD_READ_MEM || c == CDU_CMD_WRITE_MEM) { mem_cmd = c; mem_addr = recv_u32(uart_rx); mem_rem = uart_rx.read(); }
+        else if (c == CDU_CMD_SET_BP) { uint8_t id = uart_rx.read() & 3, en = uart_rx.read(), sl = uart_rx.read() & 1; uint32_t pc = recv_u32(uart_rx); bp_en[id] = (en != 0); bp_sl[id] = sl; bp_pc[id] = pc; uart_tx.write(0x06); }
+    } else if (running && step_budget > 0) {
+        step_budget--; uint8_t cur_sl = (cpu_dbg_status >> 2) & 1;
+        for (int i = 0; i < 4; i++) { if (bp_en[i] && bp_pc[i] == cpu_dbg_pc && bp_sl[i] == cur_sl) { running = false; out_cmd = CPU_DBG_HALT; } }
+        if ((cpu_dbg_status & 1) || step_budget == 0) { running = false; out_cmd = CPU_DBG_HALT; }
     }
-    else if (cmd == CDU_CMD_HALT) {
-        ctx.cpu_running = false;
-        ctx.step_budget = 0;
-        send_status(uart_tx, dbg);
-    }
-    else if (cmd == CDU_CMD_STEP) {
-        uint32_t steps = uart_recv_u32(uart_rx);
-        ctx.cpu_running = true;
-        ctx.step_budget = (steps == 0) ? 1 : steps;
-        dbg.hit_bp = false;
-    }
-    else if (cmd == CDU_CMD_RUN) {
-        ctx.cpu_running = true;
-        ctx.step_budget = 0xFFFFFFFF;
-        dbg.hit_bp = false;
-    }
-    else if (cmd == CDU_CMD_RESET) {
-        ctx.cpu_running = false;
-        ctx.step_budget = 0;
-        dbg.pc = 0;
-        dbg.slot = 0;
-        dbg.omega = TRIT_ZERO;
-        dbg.halted = false;
-        dbg.hit_bp = false;
-        send_status(uart_tx, dbg);
-    }
-    else if (cmd == CDU_CMD_READ_REGS) {
-        for (int i = 0; i < 27; i++) {
-#pragma HLS PIPELINE off
-            uart_send_u32(uart_tx, (uint32_t)pack_word20_to_u32(regs[i]));
-        }
-    }
-    else if (cmd == CDU_CMD_WRITE_REG) {
-        uint8_t idx = uart_rx.read();
-        uint32_t raw = uart_recv_u32(uart_rx);
-        if (idx >= 1 && idx < 27) {
-            TryteTag tag = TAG_NONE;
-            regs[idx] = unpack_u32_to_word20(raw, tag);
-        }
-        uart_tx.write(0x06); // ACK
-    }
-    else if (cmd == CDU_CMD_READ_MEM) {
-        uint32_t addr = uart_recv_u32(uart_rx);
-        uint16_t count = uart_rx.read();
-        for (uint16_t i = 0; i < count; i++) {
-#pragma HLS PIPELINE off
-            McuRequest req = {true, false, true, addr + (i * 4), 0, 0};
-            McuResponse resp = mcu_transact(req, ram_bram, perif_axi, ddr_axi);
-            uart_send_u32(uart_tx, (uint32_t)resp.rdata_u32);
-        }
-    }
-    else if (cmd == CDU_CMD_WRITE_MEM) {
-        uint32_t addr = uart_recv_u32(uart_rx);
-        uint16_t count = uart_rx.read();
-        for (uint16_t i = 0; i < count; i++) {
-#pragma HLS PIPELINE off
-            uint32_t word = uart_recv_u32(uart_rx);
-            McuRequest req = {true, true, true, addr + (i * 4), 0, word};
-            mcu_transact(req, ram_bram, perif_axi, ddr_axi);
-        }
-        uart_tx.write(0x06); // ACK
-    }
-    else if (cmd == CDU_CMD_SET_BP) {
-        uint8_t bp_id = uart_rx.read() & 0x03;
-        uint8_t en    = uart_rx.read();
-        uint8_t sl    = uart_rx.read() & 0x01;
-        uint32_t pc   = uart_recv_u32(uart_rx);
-        ctx.bp[bp_id].enabled = (en != 0);
-        ctx.bp[bp_id].slot    = sl;
-        ctx.bp[bp_id].pc      = pc;
-        uart_tx.write(0x06); // ACK
-    }
+    *cpu_dbg_cmd = out_cmd; *cpu_dbg_reg_idx = out_ridx; *cpu_dbg_reg_wdata = out_rwdata;
 }

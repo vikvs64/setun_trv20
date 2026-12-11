@@ -39,7 +39,7 @@ enum CduCmd : uint8_t {
 };
 
 struct CpuDebugState {
-    uint32_t pc;
+    word20_t pc;
     uint8_t  slot;
     uint8_t  omega;
     bool     halted;

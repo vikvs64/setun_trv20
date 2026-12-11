@@ -2,26 +2,26 @@
 #define TRV20_CPU_HPP
 
 #include "trv20_types.hpp"
-#include "trv20_mcu.hpp"
 
-struct CpuContext {
-    word20_t regs[27];       // t0..t26 (t0 всегда '000...0')
-    uint32_t call_stack[8];  // Аппаратный стек возвратов S_LINK (8 уровней)
-    uint8_t  sp_link;
-    uint32_t s_base;         // 32-битная база сегмента Сетуни (t4)
-    // Зарезервированный порт-заглушка для опционального [9] FPU
-    bool     fpu_req_valid;
-    word20_t fpu_op_a;
-    word20_t fpu_op_b;
+// Команды отладочного порта dbg_cmd (от CDU)
+enum CpuDbgCmd : uint8_t {
+    CPU_DBG_NOP       = 0,
+    CPU_DBG_RUN       = 1,
+    CPU_DBG_HALT      = 2,
+    CPU_DBG_STEP      = 3,
+    CPU_DBG_RESET     = 4,
+    CPU_DBG_READ_REG  = 5,
+    CPU_DBG_WRITE_REG = 6
 };
 
-void cpu_init(CpuContext &cpu, CpuDebugState &dbg);
-bool cpu_step_once(
-    CpuContext        &cpu,
-    CpuDebugState     &dbg,
-    mem_word32_t      *ram_bram,
-    volatile uint32_t *perif_axi,
-    volatile uint32_t *ddr_axi
+void trv20_cpu_hls(
+    uint8_t            dbg_cmd,
+    uint8_t            dbg_reg_idx,
+    uint32_t           dbg_reg_wdata,
+    uint32_t          *dbg_reg_rdata,
+    uint32_t          *dbg_pc,
+    uint8_t           *dbg_status,
+    volatile uint32_t *tbus_axi
 );
 
-#endif // TRV20_CPU_HPP
+#endif

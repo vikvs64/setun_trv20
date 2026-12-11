@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 BOARD ?= pz-a7100-kfb
-VER ?= 2024.2
+VER ?= 2022.2
 export LANG := en_US
 export LC_CTYPE := en_US.UTF-8
 export LC_NUMERIC := en_US.UTF-8
@@ -76,6 +76,8 @@ vivado:
 # 7. Открытие собранного проекта Vivado в графическом интерфейсе
 vivado-gui:
 	$(CHECK_ENV)
+	export XILINX_VIVADO_DISABLE_WEBTALK=1
+	export SWT_GTK3=0
 	cd sandbox/vivado_proj && vivado trv20_soc.xpr &
 
 # 8. Генерация прошивки (.bit) в пакетном режиме

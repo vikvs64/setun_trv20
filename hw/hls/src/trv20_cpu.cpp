@@ -1,46 +1,69 @@
 #include "../include/trv20_cpu.hpp"
 #include "../include/trv20_codec.hpp"
 
+static const int8_t TRITS3_LUT[64] = {-13, -12, -11, -12, -10, -9, -8, -9, -7, -6, -5, -6, -10, -9, -8, -9, -4, -3, -2, -3, -1, 0, 1, 0, 2, 3, 4, 3, -1, 0, 1, 0, 5, 6, 7, 6, 8, 9, 10, 9, 11, 12, 13, 12, 8, 9, 10, 9, -4, -3, -2, -3, -1, 0, 1, 0, 2, 3, 4, 3, -1, 0, 1, 0};
 static const word20_t WORD20_ZERO = 0x5555555555ULL;
+static const word20_t WORD20_ONE  = 0x5555555556ULL;
 
-static word20_t trit_negate(word20_t a, int width = 20) {
-#pragma HLS INLINE off
-    word20_t res = WORD20_ZERO;
-    for (int i = 0; i < width; i++) {
-#pragma HLS PIPELINE II=1
-        trit_t t = a.range(i * 2 + 1, i * 2);
-        res.range(i * 2 + 1, i * 2) = (t == TRIT_POS) ? TRIT_NEG : ((t == TRIT_NEG) ? TRIT_POS : TRIT_ZERO);
-    }
-    return res;
-}
-
-static void trit_full_adder(trit_t a, trit_t b, trit_t cin, trit_t &sum, trit_t &cout) {
+static void trit_fadd(trit_t a, trit_t b, trit_t cin, trit_t &sum, trit_t &cout) {
 #pragma HLS INLINE
     int8_t va = (a == TRIT_POS) ? 1 : ((a == TRIT_NEG) ? -1 : 0);
     int8_t vb = (b == TRIT_POS) ? 1 : ((b == TRIT_NEG) ? -1 : 0);
     int8_t vc = (cin == TRIT_POS) ? 1 : ((cin == TRIT_NEG) ? -1 : 0);
     int8_t s = va + vb + vc;
-    if (s > 1)       { cout = TRIT_POS;  s -= 3; }
-    else if (s < -1) { cout = TRIT_NEG;  s += 3; }
-    else             { cout = TRIT_ZERO; }
+    if (s > 1) { cout = TRIT_POS; s -= 3; } else if (s < -1) { cout = TRIT_NEG; s += 3; } else { cout = TRIT_ZERO; }
     sum = (s == 1) ? TRIT_POS : ((s == -1) ? TRIT_NEG : TRIT_ZERO);
 }
 
-// Компактный потритовый сумматор/вычитатель: 1 ячейка АЛУ (PIPELINE II=1, 0 слаков!)
-static word20_t trit_add_sub(word20_t a, word20_t b, bool is_sub) {
+// Три раздельных сумматора-вычитателя (PC, AGU, ALU) без общего мультиплексора 12:1
+static word20_t pc_adder(word20_t a, word20_t b, bool sub) {
 #pragma HLS INLINE off
-    word20_t res = WORD20_ZERO;
-    trit_t carry = TRIT_ZERO;
+    word20_t r = WORD20_ZERO; trit_t c = TRIT_ZERO;
     for (int i = 0; i < 20; i++) {
 #pragma HLS PIPELINE II=1
         trit_t bi = b.range(i * 2 + 1, i * 2);
-        if (is_sub) bi = (bi == TRIT_POS) ? TRIT_NEG : ((bi == TRIT_NEG) ? TRIT_POS : TRIT_ZERO);
-        trit_t s_i = TRIT_ZERO, c_next = TRIT_ZERO;
-        trit_full_adder(a.range(i * 2 + 1, i * 2), bi, carry, s_i, c_next);
-        res.range(i * 2 + 1, i * 2) = s_i;
-        carry = c_next;
+        if (sub) bi = (bi == TRIT_POS) ? TRIT_NEG : ((bi == TRIT_NEG) ? TRIT_POS : TRIT_ZERO);
+        trit_t s, cn; trit_fadd(a.range(i * 2 + 1, i * 2), bi, c, s, cn);
+        r.range(i * 2 + 1, i * 2) = s; c = cn;
     }
-    return res;
+    return r;
+}
+
+static word20_t agu_adder(word20_t a, word20_t b, bool sub) {
+#pragma HLS INLINE off
+    word20_t r = WORD20_ZERO; trit_t c = TRIT_ZERO;
+    for (int i = 0; i < 20; i++) {
+#pragma HLS PIPELINE II=1
+        trit_t bi = b.range(i * 2 + 1, i * 2);
+        if (sub) bi = (bi == TRIT_POS) ? TRIT_NEG : ((bi == TRIT_NEG) ? TRIT_POS : TRIT_ZERO);
+        trit_t s, cn; trit_fadd(a.range(i * 2 + 1, i * 2), bi, c, s, cn);
+        r.range(i * 2 + 1, i * 2) = s; c = cn;
+    }
+    return r;
+}
+
+static word20_t alu_adder(word20_t a, word20_t b, bool sub) {
+#pragma HLS INLINE off
+    word20_t r = WORD20_ZERO; trit_t c = TRIT_ZERO;
+    for (int i = 0; i < 20; i++) {
+#pragma HLS PIPELINE II=1
+        trit_t bi = b.range(i * 2 + 1, i * 2);
+        if (sub) bi = (bi == TRIT_POS) ? TRIT_NEG : ((bi == TRIT_NEG) ? TRIT_POS : TRIT_ZERO);
+        trit_t s, cn; trit_fadd(a.range(i * 2 + 1, i * 2), bi, c, s, cn);
+        r.range(i * 2 + 1, i * 2) = s; c = cn;
+    }
+    return r;
+}
+
+static word20_t trit_negate(word20_t a, int width = 20) {
+#pragma HLS INLINE off
+    word20_t r = WORD20_ZERO;
+    for (int i = 0; i < width; i++) {
+#pragma HLS PIPELINE II=1
+        trit_t t = a.range(i * 2 + 1, i * 2);
+        r.range(i * 2 + 1, i * 2) = (t == TRIT_POS) ? TRIT_NEG : ((t == TRIT_NEG) ? TRIT_POS : TRIT_ZERO);
+    }
+    return r;
 }
 
 static uint8_t trit_sign18(word20_t w) {
@@ -56,137 +79,166 @@ static uint8_t trit_sign18(word20_t w) {
 
 static int8_t trits5_to_int(ap_uint<10> t5) {
 #pragma HLS INLINE off
-    const int8_t w[5] = {1, 3, 9, 27, 81};
-    int8_t acc = 0;
+    const int8_t w[5] = {1, 3, 9, 27, 81}; int8_t acc = 0;
     for (int i = 0; i < 5; i++) {
 #pragma HLS PIPELINE II=1
         trit_t t = t5.range(i * 2 + 1, i * 2);
-        if (t == TRIT_POS) acc += w[i];
-        else if (t == TRIT_NEG) acc -= w[i];
+        if (t == TRIT_POS) acc += w[i]; else if (t == TRIT_NEG) acc -= w[i];
     }
     return acc;
 }
 
-// Сверхкомпактный умножитель 18x18 -> 36 тритов со сдвигом аккумулятора (без динамических range!)
 static word20_t trit_mul_fp15(word20_t a, word20_t b) {
 #pragma HLS INLINE off
-    ap_uint<74> acc = ((ap_uint<74>)WORD20_ZERO << 36) | WORD20_ZERO;
-    word20_t b_shift = b;
+    word20_t hi = WORD20_ZERO, lo = WORD20_ZERO, bs = b;
     for (int i = 0; i < 18; i++) {
-/// # pragma HLS PIPELINE off
-        trit_t bt = b_shift.range(1, 0);
-        b_shift = (b_shift >> 2);
-        if (bt != TRIT_ZERO) {
-            word20_t hi_part = WORD20_ZERO;
-            hi_part.range(37, 0) = acc.range(73, 36);
-            word20_t sum_hi = trit_add_sub(hi_part, a, (bt == TRIT_NEG));
-            acc.range(73, 36) = sum_hi.range(37, 0);
-        }
-        acc = (acc >> 2);
-        acc.range(73, 72) = TRIT_ZERO;
+#pragma HLS PIPELINE off
+        trit_t bt = bs.range(1, 0); bs = (bs >> 2);
+        if (bt != TRIT_ZERO) hi = alu_adder(hi, a, (bt == TRIT_NEG));
+        lo = (lo >> 2); lo.range(39, 38) = hi.range(1, 0);
+        hi = (hi >> 2); hi.range(39, 38) = TRIT_ZERO;
     }
     word20_t res = WORD20_ZERO;
-    res.range(35, 0) = acc.range(65, 30);
+    res.range(9, 0) = lo.range(39, 30);
+    res.range(35, 10) = hi.range(25, 0);
     return res;
 }
 
-void cpu_init(CpuContext &cpu, CpuDebugState &dbg) {
-    for (int i = 0; i < 27; i++) {
-#pragma HLS PIPELINE off
-        cpu.regs[i] = WORD20_ZERO;
-    }
-    for (int i = 0; i < 8; i++) cpu.call_stack[i] = 0;
-    cpu.sp_link = 0; cpu.s_base = 0; cpu.fpu_req_valid = false;
-    dbg = {0, 0, (uint8_t)TRIT_ZERO, false, false, 0};
-}
-
-static bool exec_setun9(
-    word20_t sl, uint8_t cur_slot, CpuContext &cpu, CpuDebugState &dbg,
-    uint32_t &next_pc, uint8_t &next_slot,
-    mem_word32_t *ram, volatile uint32_t *perif, volatile uint32_t *ddr
-) {
+static word20_t trit_shift_norm(word20_t val, int8_t sh, bool is_norm, int8_t &norm_cnt) {
 #pragma HLS INLINE off
-    trit_t mod_t   = sl.range(1, 0);
-    int8_t op      = trits5_to_int((ap_uint<10>)(0x140 | sl.range(7, 2)));
-    int8_t addr    = trits5_to_int(sl.range(17, 8));
-    int8_t f_val   = trits5_to_int(cpu.regs[3].range(9, 0));
-    int16_t idx_off = (mod_t == TRIT_POS) ? (int16_t)f_val : ((mod_t == TRIT_NEG) ? (int16_t)(-f_val) : (int16_t)0);
-    int16_t eff_off = (int16_t)addr + idx_off;
-    uint32_t byte_addr = cpu.s_base + (uint32_t)((int32_t)eff_off << 2);
-    uint32_t word_addr = byte_addr >> 2;
-
-    bool need_mem = (op == -13 || op == -12 || op == -9 || op == -4 || op == -3 || op == -2 || op == -7 || op == -6 || op == -5 || op == 4 || op == 5 || op == 8);
-    McuResponse r = {false, WORD20_ZERO, 0, TAG_NONE};
-    if (need_mem) {
-        r = mcu_transact({true, (op == -9 || op == 5), (op == 8), byte_addr, cpu.regs[1], 0}, ram, perif, ddr);
-    }
-
-    if (op == -13 || op == 4) {
-        cpu.regs[1] = r.rdata_t20; dbg.omega = trit_sign18(r.rdata_t20);
-    } else if (op == -12) {
-        cpu.regs[3] = r.rdata_t20;
-    } else if (op == -4) {
-        cpu.regs[1] = trit_add_sub(cpu.regs[1], r.rdata_t20, false); dbg.omega = trit_sign18(cpu.regs[1]);
-    } else if (op == -3) {
-        cpu.regs[1] = trit_add_sub(cpu.regs[1], r.rdata_t20, true);  dbg.omega = trit_sign18(cpu.regs[1]);
-    } else if (op == -2) {
-        cpu.regs[1] = trit_mul_fp15(cpu.regs[1], r.rdata_t20);       dbg.omega = trit_sign18(cpu.regs[1]);
-    } else if (op == -7 || op == -6 || op == -5) {
-        word20_t res = WORD20_ZERO;
-        for (int i = 0; i < 18; i++) {
+    word20_t cur = val; norm_cnt = 0;
+    uint8_t steps = is_norm ? 17 : (sh < 0 ? (uint8_t)(-sh) : (uint8_t)sh);
+    if (steps > 18) steps = 18;
+    for (uint8_t i = 0; i < steps; i++) {
 #pragma HLS PIPELINE II=1
-            trit_t ta = cpu.regs[1].range(i * 2 + 1, i * 2);
-            trit_t tb = r.rdata_t20.range(i * 2 + 1, i * 2);
-            if (op == -7) res.range(i * 2 + 1, i * 2) = (ta < tb) ? ta : tb;
-            else if (op == -6) res.range(i * 2 + 1, i * 2) = (ta > tb) ? ta : tb;
-            else res.range(i * 2 + 1, i * 2) = (ta == TRIT_ZERO || tb == TRIT_ZERO) ? TRIT_ZERO : ((ta == tb) ? TRIT_POS : TRIT_NEG);
-        }
-        cpu.regs[1] = res; dbg.omega = trit_sign18(res);
-    } else if (op == -1) {
-        word20_t imm = WORD20_ZERO; imm.range(9, 0) = sl.range(17, 8);
-        if (mod_t != TRIT_ZERO) cpu.regs[3] = trit_add_sub(cpu.regs[3], imm, (mod_t == TRIT_NEG));
-    } else if (op == 6) {
-        cpu.call_stack[cpu.sp_link & 7] = (cur_slot == 1) ? (dbg.pc + 1) : dbg.pc;
-        cpu.sp_link++; next_pc = word_addr; next_slot = 0; return true;
-    } else if (op == 7) {
-        cpu.sp_link--; next_pc = cpu.call_stack[cpu.sp_link & 7]; next_slot = 0; return true;
-    } else if (op == 8) {
-        cpu.s_base = (uint32_t)r.rdata_u32;
-    } else if (op == 9) {
-        cpu.regs[1] = trit_negate(cpu.regs[1], 18); dbg.omega = trit_sign18(cpu.regs[1]);
-    } else if (op == 10 || (op == 11 && dbg.omega == TRIT_NEG) || (op == 12 && dbg.omega == TRIT_ZERO)) {
-        next_pc = word_addr; next_slot = 0; return true;
-    } else if (op == 13) {
-        if (eff_off == 0 && cpu.s_base == 0) { dbg.halted = true; return true; }
-        if (dbg.omega == TRIT_POS) { next_pc = word_addr; next_slot = 0; return true; }
+        if (is_norm && (cur.range(35, 34) != TRIT_ZERO || cur.range(35, 0) == 0x155555555ULL)) break;
+        if (is_norm || sh > 0) { cur.range(35, 2) = cur.range(33, 0); cur.range(1, 0) = TRIT_ZERO; norm_cnt++; }
+        else                   { cur.range(33, 0) = cur.range(35, 2); cur.range(35, 34) = TRIT_ZERO; }
     }
-    return false;
+    return cur;
 }
 
-bool cpu_step_once(
-    CpuContext &cpu, CpuDebugState &dbg,
-    mem_word32_t *ram_bram, volatile uint32_t *perif_axi, volatile uint32_t *ddr_axi
-) {
+// Транзакция по троичной шине T-Bus (упакованный адрес -> индекс слова AXI)
+static word20_t tbus_transact(word20_t addr_w, word20_t wdata_w, bool we, volatile uint32_t *tbus_axi) {
 #pragma HLS INLINE off
-#pragma HLS ALLOCATION function instances=exec_setun9 limit=1
-#pragma HLS ALLOCATION function instances=mcu_transact limit=1
-    if (dbg.halted) return false;
-    McuResponse ir = mcu_transact({true, false, false, dbg.pc * 4, WORD20_ZERO, 0}, ram_bram, perif_axi, ddr_axi);
-    word20_t w = ir.rdata_t20;
-    trit_t t9_vliw = w.range(19, 18);
-
-    uint32_t next_pc = dbg.pc + (dbg.slot == 1 ? 1 : 0);
-    uint8_t next_slot = (dbg.slot == 0) ? 1 : 0;
-    uint8_t run_slots = (t9_vliw == TRIT_POS && dbg.slot == 0) ? 2 : 1;
-
-    for (uint8_t s = 0; s < run_slots; s++) {
-#pragma HLS PIPELINE off
-        uint8_t cur_s = (run_slots == 2) ? s : dbg.slot;
-        if (run_slots == 2) { next_pc = dbg.pc + 1; next_slot = 0; }
-        word20_t sl = (cur_s == 0) ? w.range(37, 20) : w.range(17, 0);
-        bool jumped = exec_setun9(sl, cur_s, cpu, dbg, next_pc, next_slot, ram_bram, perif_axi, ddr_axi);
-        if (jumped || dbg.halted) break;
+    uint32_t packed_addr = (uint32_t)pack_word20_to_u32(addr_w);
+    uint32_t idx = (packed_addr - 0x79797979U) & 0x0FFFU;
+    TryteTag tag = TAG_NONE;
+    if (we) {
+        tbus_axi[idx] = (uint32_t)pack_word20_to_u32(wdata_w);
+        return wdata_w;
     }
-    dbg.pc = next_pc; dbg.slot = next_slot; dbg.cycles++;
-    return !dbg.halted;
+    return unpack_u32_to_word20((mem_word32_t)tbus_axi[idx], tag);
+}
+
+void trv20_cpu_hls(
+    uint8_t            dbg_cmd,
+    uint8_t            dbg_reg_idx,
+    uint32_t           dbg_reg_wdata,
+    uint32_t          *dbg_reg_rdata,
+    uint32_t          *dbg_pc,
+    uint8_t           *dbg_status,
+    volatile uint32_t *tbus_axi
+) {
+#pragma HLS INTERFACE s_axilite port=dbg_cmd bundle=s_axi_dbg
+#pragma HLS INTERFACE s_axilite port=dbg_reg_idx bundle=s_axi_dbg
+#pragma HLS INTERFACE s_axilite port=dbg_reg_wdata bundle=s_axi_dbg
+#pragma HLS INTERFACE s_axilite port=dbg_reg_rdata bundle=s_axi_dbg
+#pragma HLS INTERFACE s_axilite port=dbg_pc bundle=s_axi_dbg
+#pragma HLS INTERFACE s_axilite port=dbg_status bundle=s_axi_dbg
+#pragma HLS INTERFACE s_axilite port=return bundle=s_axi_dbg
+#pragma HLS INTERFACE m_axi port=tbus_axi offset=direct bundle=m_axi_tbus depth=1024
+#pragma HLS BIND_STORAGE variable=TRITS3_LUT type=rom_1p impl=lutram
+#pragma HLS BIND_STORAGE variable=TRYTE_DEC_LUT type=rom_1p impl=lutram
+#pragma HLS ALLOCATION function instances=tbus_transact limit=1
+
+    static word20_t regs[27];
+    static word20_t call_stack[8];
+    static uint8_t  sp_link = 0, slot = 0, omega = TRIT_ZERO;
+    static word20_t pc = WORD20_ZERO, s_base = WORD20_ZERO;
+    static bool     running = false, halted = false, inited = false;
+    TryteTag tag = TAG_NONE;
+
+    if (!inited || dbg_cmd == CPU_DBG_RESET) {
+        for (int i = 0; i < 27; i++) {
+#pragma HLS PIPELINE off
+            regs[i] = WORD20_ZERO;
+        }
+        for (int i = 0; i < 8; i++) call_stack[i] = WORD20_ZERO;
+        sp_link = 0; slot = 0; omega = TRIT_ZERO; pc = WORD20_ZERO; s_base = WORD20_ZERO;
+        running = false; halted = false; inited = true;
+    }
+    if (dbg_cmd == CPU_DBG_RUN)  running = true;
+    if (dbg_cmd == CPU_DBG_HALT) running = false;
+    if (dbg_cmd == CPU_DBG_WRITE_REG && dbg_reg_idx >= 1 && dbg_reg_idx < 27)
+        regs[dbg_reg_idx] = unpack_u32_to_word20((mem_word32_t)dbg_reg_wdata, tag);
+    *dbg_reg_rdata = (dbg_reg_idx < 27) ? (uint32_t)pack_word20_to_u32(regs[dbg_reg_idx]) : 0x79797979U;
+
+    if ((running || dbg_cmd == CPU_DBG_STEP) && !halted) {
+        word20_t w = tbus_transact(pc, WORD20_ZERO, false, tbus_axi);
+        trit_t fmt = w.range(39, 38);
+        word20_t pc_p1 = pc_adder(pc, WORD20_ONE, false);
+        word20_t next_pc = (fmt == TRIT_POS || slot == 1) ? pc_p1 : pc;
+        uint8_t  next_slot = (fmt == TRIT_POS || slot == 1) ? 0 : 1;
+        word20_t sl = (slot == 0) ? w.range(37, 20) : w.range(17, 0);
+        int8_t op = (fmt == TRIT_POS) ? TRITS3_LUT[(uint8_t)w.range(37, 32)] : ((fmt == TRIT_NEG) ? TRITS3_LUT[(uint8_t)sl.range(17, 12)] : TRITS3_LUT[(uint8_t)sl.range(7, 2)]);
+        uint8_t rd = (fmt == TRIT_POS) ? (uint8_t)(TRITS3_LUT[(uint8_t)w.range(31, 26)] + 13) : ((fmt == TRIT_NEG) ? (uint8_t)(TRITS3_LUT[(uint8_t)sl.range(11, 6)] + 13) : 1);
+        uint8_t rs1 = (fmt == TRIT_POS) ? (uint8_t)(TRITS3_LUT[(uint8_t)w.range(25, 20)] + 13) : rd;
+        uint8_t rs2 = (fmt == TRIT_POS) ? (uint8_t)(TRITS3_LUT[(uint8_t)w.range(19, 14)] + 13) : ((fmt == TRIT_NEG) ? (uint8_t)(TRITS3_LUT[(uint8_t)sl.range(5, 0)] + 13) : 1);
+        int8_t funct = (fmt == TRIT_POS) ? TRITS3_LUT[(uint8_t)w.range(13, 8)] : 0;
+        word20_t v1 = (rs1 == 0) ? WORD20_ZERO : regs[rs1], v2 = (rs2 == 0) ? WORD20_ZERO : regs[rs2];
+        word20_t res = v1; bool wr_rd = false; int8_t dmy = 0;
+
+        if (fmt == TRIT_ZERO) {
+            trit_t mod_t = sl.range(1, 0);
+            word20_t a20 = WORD20_ZERO; a20.range(9, 0) = sl.range(17, 8);
+            word20_t f20 = WORD20_ZERO; f20.range(9, 0) = regs[3].range(9, 0);
+            word20_t eff = (mod_t == TRIT_ZERO) ? a20 : agu_adder(a20, f20, (mod_t == TRIT_NEG));
+            word20_t taddr = agu_adder(s_base, eff, false);
+            bool is_w = (op == -10 || op == -9 || op == -8 || op == 5);
+            bool need_m = (op == -13 || op == -12 || op == -11 || is_w || op == -4 || op == -3 || op == -2 || op == -7 || op == -6 || op == -5 || op == 1 || op == 2 || op == 4 || op == 8);
+            word20_t mw = (op == -10) ? regs[3] : ((op == -8) ? regs[2] : v1);
+            word20_t mr = need_m ? tbus_transact(taddr, mw, is_w, tbus_axi) : WORD20_ZERO;
+            if (op == -13 || op == 4) { res = mr; wr_rd = true; }
+            else if (op == -12) { rd = 3; res = mr; wr_rd = true; }
+            else if (op == -11) { rd = 2; res = mr; wr_rd = true; }
+            else if (op == -4 || op == -3) { res = alu_adder(v1, mr, (op == -3)); wr_rd = true; }
+            else if (op == -2) { res = trit_mul_fp15(v1, mr); wr_rd = true; }
+            else if (op == -1 && mod_t != TRIT_ZERO) regs[3] = alu_adder(regs[3], a20, (mod_t == TRIT_NEG));
+            else if (op == 1 || op == 2 || op == 3) { int8_t sh = trits5_to_int(mr.range(9, 0)); res = trit_shift_norm(v1, (op == 2) ? (int8_t)(-sh) : sh, (op == 3), dmy); wr_rd = true; if (op == 3) { word20_t fn = WORD20_ZERO; fn.range(9, 0) = TRYTE_DEC_LUT[(uint8_t)(dmy + 121)]; regs[3] = fn; } }
+            else if (op == 6) { call_stack[sp_link & 7] = (slot == 1) ? pc_p1 : pc; sp_link++; next_pc = taddr; next_slot = 0; }
+            else if (op == 7) { sp_link--; next_pc = call_stack[sp_link & 7]; next_slot = 0; }
+            else if (op == 8) s_base = mr;
+            else if (op == 9) { res = trit_negate(v1, 18); wr_rd = true; }
+            else if (op == 10 || (op == 11 && omega == TRIT_NEG) || (op == 12 && omega == TRIT_ZERO) || (op == 13 && omega == TRIT_POS && !(eff == WORD20_ZERO && s_base == WORD20_ZERO))) { next_pc = taddr; next_slot = 0; }
+            else if (op == 13 && eff == WORD20_ZERO && s_base == WORD20_ZERO) { halted = true; running = false; }
+        } else if (fmt == TRIT_NEG) {
+            int8_t a2 = TRITS3_LUT[(uint8_t)sl.range(5, 0)]; word20_t imm = WORD20_ZERO; imm.range(5, 0) = sl.range(5, 0);
+            if (op == -13) { res = v2; wr_rd = true; }
+            else if (op == -12 || op == -11) { res = alu_adder(v1, v2, (op == -11)); wr_rd = true; }
+            else if (op == -10) { res = alu_adder(v1, imm, false); wr_rd = true; }
+            else if (op == -9)  { res = imm; wr_rd = true; }
+            else if (op == -5 || op == -4) { res = trit_shift_norm(v1, (op == -5) ? a2 : (int8_t)(-a2), false, dmy); wr_rd = true; }
+            else if (op == -3)  { res = trit_negate(v1, 18); wr_rd = true; }
+            else if (op == -2)  { word20_t nsp = agu_adder(regs[7], WORD20_ONE, true); regs[7] = nsp; tbus_transact(nsp, v1, true, tbus_axi); }
+            else if (op == -1)  { res = tbus_transact(regs[7], WORD20_ZERO, false, tbus_axi); regs[7] = agu_adder(regs[7], WORD20_ONE, false); wr_rd = true; }
+            else if (op == 6 || op == 10) { if (op == 6) regs[6] = pc_p1; next_pc = v1; next_slot = 0; }
+        } else {
+            word20_t imm20 = WORD20_ZERO; imm20.range(19, 0) = w.range(19, 0);
+            if (op == -13) { res = (funct == -1) ? trit_mul_fp15(v1, v2) : alu_adder(v1, v2, (funct == 1)); wr_rd = true; }
+            else if (op == -10) { res = alu_adder(v1, imm20, false); wr_rd = true; }
+            else if (op == -8 || op == -7 || op == -2 || op == -1) { word20_t ea = agu_adder(v1, imm20, false); bool is_w = (op == -7 || op == -1); res = tbus_transact(ea, v2, is_w, tbus_axi); wr_rd = !is_w; }
+            else if (op == -6 || op == -5) { word20_t up = WORD20_ZERO; up.range(39, 20) = w.range(19, 0); res = (op == -6) ? alu_adder(up, pc, false) : up; wr_rd = true; }
+            else if (op == -4 || op == -3) { res = pc_p1; wr_rd = true; next_pc = pc_adder((op == -4) ? pc : v1, imm20, false); }
+            else if (op == 1 || op == 2) { uint8_t cmp = trit_sign18(alu_adder(v1, v2, true)); bool tk = (op == 1) ? ((funct == 0) ? (cmp == TRIT_ZERO) : (cmp != TRIT_ZERO)) : ((funct == -1) ? (cmp == TRIT_NEG) : (cmp != TRIT_NEG)); word20_t o7 = WORD20_ZERO; o7.range(13, 0) = w.range(19, 6); if (tk) next_pc = pc_adder(pc, o7, false); }
+            else if (op == 3) { uint8_t s1 = trit_sign18(v1); word20_t o5 = WORD20_ZERO; if (s1 == TRIT_NEG) { o5.range(9, 0) = w.range(19, 10); next_pc = pc_adder(pc, o5, false); } else if (s1 == TRIT_POS) { o5.range(9, 0) = w.range(9, 0); next_pc = pc_adder(pc, o5, false); } }
+            else if (op == 4 || op == 5) { int8_t pv = TRITS3_LUT[(uint8_t)w.range(19, 14)]; uint8_t bi = (pv == -1) ? 9 : ((pv == 0) ? 11 : 13); word20_t ea = agu_adder(regs[bi], regs[bi + 1], false); bool is_w = (op == 5); res = tbus_transact(ea, (rd == 0) ? WORD20_ZERO : regs[rd], is_w, tbus_axi); wr_rd = !is_w; word20_t stp = WORD20_ZERO; stp.range(13, 0) = w.range(13, 0); regs[bi + 1] = agu_adder(regs[bi + 1], stp, false); }
+            else if (op == 13) { halted = true; running = false; }
+        }
+        if (wr_rd && rd != 0) { regs[rd] = res; omega = trit_sign18(res); }
+        if (!halted) pc = next_pc;
+        slot = next_slot;
+    }
+    *dbg_pc = (uint32_t)pack_word20_to_u32(pc);
+    *dbg_status = (halted ? 1 : 0) | ((slot & 1) << 2) | ((omega & 3) << 3);
 }

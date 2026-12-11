@@ -1,11 +1,10 @@
-set part_name [expr {[info exists ::env(PART)] ? $::env(PART) : "xc7a100tcsg324-1"}]
-set repo_root [file normalize [file dirname [info script]]/..]
-
-open_project trv20_hls_prj
-open_solution "sol_${part_name}"
-
-csim_design
-csynth_design
-export_design -format ip_catalog -output "$repo_root/sandbox/hls_proj/trv20_ip.zip"
+foreach {prj top} {prj_cpu trv20_cpu_hls prj_cdu trv20_cdu_hls prj_mcu trv20_mcu_hls} {
+    puts "=== Building IP: $top ($prj) ==="
+    open_project $prj
+    open_solution "sol_artix7"
+    if {$prj eq "prj_cpu"} { csim_design }
+    csynth_design
+    export_design -format ip_catalog
+    close_project
+}
 exit
-
