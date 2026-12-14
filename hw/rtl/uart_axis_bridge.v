@@ -1,4 +1,6 @@
 `timescale 1ns / 1ps
+`default_nettype none
+
 module uart_axis_bridge #(
     parameter CLK_FREQ = 100000000,
     parameter BAUD     = 115200
@@ -70,3 +72,5 @@ module uart_axis_bridge #(
         end
     end
 endmodule
+`default_nettype wire
+

@@ -1,4 +1,5 @@
 `timescale 1ns / 1ps
+`default_nettype none
 module tbus_axi_adapter (
     input  wire        clk,
     input  wire        rst_n,
@@ -62,3 +63,5 @@ module tbus_axi_adapter (
         end
     end
 endmodule
+`default_nettype wire
+
