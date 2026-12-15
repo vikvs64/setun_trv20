@@ -183,10 +183,10 @@ class Trv20Cpu:
         elif op == -3:  self._set_reg(rd, self.pc + 1); next_pc = self.regs[rs1] + imm10
         elif op == 1:
             off7, f_b = trits_to_int(tr20[3:10]), trits_to_int(tr20[0:3])
-            if (self.regs[rs1] == self.regs[rs2] if f_b == 0 else self.regs[rs1] != self.regs[rs2]): next_pc = self.pc + off7
+            if (self.regs[rs1] == self.regs[rd] if f_b == 0 else self.regs[rs1] != self.regs[rd]): next_pc = self.pc + off7
         elif op == 2:
             off7, f_b = trits_to_int(tr20[3:10]), trits_to_int(tr20[0:3])
-            if (self.regs[rs1] < self.regs[rs2] if f_b == -1 else self.regs[rs1] >= self.regs[rs2]): next_pc = self.pc + off7
+            if (self.regs[rs1] < self.regs[rd] if f_b == -1 else self.regs[rs1] >= self.regs[rd]): next_pc = self.pc + off7
         elif op == 3:
             off_n, off_p = trits_to_int(tr20[5:10]), trits_to_int(tr20[0:5])
             if self.regs[rs1] < 0: next_pc = self.pc + off_n

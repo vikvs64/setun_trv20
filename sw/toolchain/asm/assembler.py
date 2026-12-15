@@ -40,7 +40,7 @@ def encode_trv20full(op_name: str, ops: list[str], labels: dict, cur_pc: int) ->
         rs1, rs2 = parse_reg(ops[0]), parse_reg(ops[1])
         off = (labels[ops[2]] - cur_pc) if ops[2] in labels else int(ops[2], 0)
         tail = int_to_trits(funct, 3) + int_to_trits(off, 7)
-        return tail + int_to_trits(rs2 - 13, 3) + int_to_trits(rs1 - 13, 3) + op_t + [2]
+        return tail + int_to_trits(rs1 - 13, 3) + int_to_trits(rs2 - 13, 3) + op_t + [2]
     if fmt == "BR3":
         rs1 = parse_reg(ops[0])
         off_n = (labels[ops[1]] - cur_pc) if ops[1] in labels else int(ops[1], 0)

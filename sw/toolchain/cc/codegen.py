@@ -140,6 +140,38 @@ class CodeGen(c_ast.NodeVisitor):
         if node.next: self.eval_expr(node.next); self.free_temp()
         self.emit(f"JAL zero, {lc}"); self.emit_lbl(le); self.loop_stack.pop()
 
+    def visit_Switch(self, node):
+        end_lbl = self.new_lbl("sw_end")
+        cont_lbl = self.loop_stack[-1][0] if self.loop_stack else end_lbl
+        self.loop_stack.append((cont_lbl, end_lbl))
+        rv = self.eval_expr(node.cond)
+        items = node.stmt.block_items if isinstance(node.stmt, c_ast.Compound) else [node.stmt]
+        cases, def_lbl = [], None
+        for idx_c, it in enumerate(items or []):
+            if isinstance(it, c_ast.Case):
+                lbl = self.new_lbl(f"case_{idx_c}")
+                cases.append((it, lbl))
+                rc = self.eval_expr(it.expr)
+                self.emit(f"BEQ {rv}, {rc}, {lbl}")
+                self.free_temp()
+            elif isinstance(it, c_ast.Default):
+                def_lbl = self.new_lbl("sw_def")
+                cases.append((it, def_lbl))
+        self.free_temp()
+        self.emit(f"JAL zero, {def_lbl if def_lbl else end_lbl}")
+        for it, lbl in cases:
+            self.emit_lbl(lbl)
+            for st in (it.stmts or []):
+                self.visit(st)
+        self.emit_lbl(end_lbl)
+        self.loop_stack.pop()
+
+    def visit_Break(self, node):
+        self.emit(f"JAL zero, {self.loop_stack[-1][1]}")
+
+    def visit_Continue(self, node):
+        self.emit(f"JAL zero, {self.loop_stack[-1][0]}")
+
     def addr_of(self, node) -> str:
         rd = self.alloc_temp()
         if isinstance(node, c_ast.ID):
@@ -214,6 +246,13 @@ class CodeGen(c_ast.NodeVisitor):
             self.emit(f"JAL ra, {fn}")
             for sr in reversed(saved): self.emit(f"C.POP {sr}")
             rd = self.alloc_temp(); self.emit(f"ADDI {rd}, a0, 0"); return rd
+        if isinstance(node, c_ast.TernaryOp):
+            le, end = self.new_lbl("telse"), self.new_lbl("tend")
+            rc = self.eval_expr(node.cond); self.emit(f"BEQ {rc}, zero, {le}"); self.free_temp()
+            rt = self.eval_expr(node.iftrue); self.emit(f"JAL zero, {end}"); self.free_temp()
+            self.emit_lbl(le)
+            rf = self.eval_expr(node.iffalse); self.emit_lbl(end)
+            return rf
         if isinstance(node, c_ast.Cast): return self.eval_expr(node.expr)
         raise RuntimeError(f"Unsupported AST: {type(node).__name__}")
 
