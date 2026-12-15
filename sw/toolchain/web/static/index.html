@@ -1,105 +1,92 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8">
-<title>TRV20 / Сетунь — Toolchain & Web IDE</title>
-<link rel="stylesheet" href="/style.css">
+  <meta charset="UTF-8"><title>TRV20 / Сетунь — C99 &amp; ASM Debugger IDE</title>
+  <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<div class="toolbar">
-  <strong style="font-size:15px; color:#38bdf8;">TRV20 / Сетунь IDE</strong>
-  <input type="file" id="file-picker" accept=".asm,.s,.txt" style="display:none" onchange="openAsmFile(event)">
-  <button onclick="document.getElementById('file-picker').click()">📂 Открыть .asm</button>
-  <span id="cur-file" class="file-badge">monitor.asm</span>
-  <button class="green" onclick="loadCode()">⚙ Компиляция</button>
-  <button style="background:#64748b;" onclick="resetCpu()">🔄 Reset</button>
-  <button onclick="step(1)">⏭ Шаг (1)</button>
-  <button onclick="step(20)">⏩ Шаг (20)</button>
-  <button class="amber" onclick="step(10000)">▶ Пуск</button>
-  <select id="target-sel" onchange="switchTarget(this.value)" style="background:#0f172a;color:#cbd5e1;border:1px solid #334155;border-radius:5px;padding:5px 8px;font-size:12px;">
-    <option value="sim">Target: Sim CPU (Python)</option>
-    <option value="fpga">Target: FPGA PZ-A7100-KFB</option>
-  </select>
-  <select id="port-sel" onchange="switchPort(this.value)" onfocus="refreshPorts()" title="Выбор последовательного порта платы" style="background:#0f172a;color:#38bdf8;border:1px solid #334155;border-radius:5px;padding:5px 8px;font-size:12px;">
-    <option value="/dev/ttyUSB1">/dev/ttyUSB1</option>
-  </select>
-
-  <span id="status" class="status-text">Готов к работе</span>
-</div>
-
-<div class="main-grid">
-  <!-- ЛЕВАЯ КОЛОНКА: ASM / Listing / DisAssembler + LED / UART -->
-  <div class="left-col">
-    <div class="panel" id="left-top" style="flex: 1.15; min-height: 100px;">
-      <div class="tabs">
-        <div class="tab active" id="tab-asm" onclick="switchTab('asm')">ASM (Редактор)</div>
-        <div class="tab" id="tab-lst" onclick="switchTab('lst')">Listing (Машинный код)</div>
-        <div class="tab" id="tab-dis" onclick="switchTab('dis')">DisAssembler</div>
+  <div class="toolbar">
+    <b>TRV20 / Сетунь IDE</b>
+    <label class="file-badge" style="cursor:pointer;">📂 .c <input type="file" accept=".c,.h" style="display:none" onchange="openAnyFile(event,'c')"></label>
+    <label class="file-badge" style="cursor:pointer;">📂 .asm <input type="file" accept=".asm,.s" style="display:none" onchange="openAnyFile(event,'asm')"></label>
+    <span id="cur-file" class="file-badge">hello_c.c</span>
+    <button class="green" onclick="compileC()">⚙ Компил. C</button>
+    <button onclick="loadCode()">⚙ Ассембл.</button>
+    <button onclick="resetCpu()">🔄 Reset</button>
+    <button class="amber" id="btn-step1" onclick="smartStep(1)">⏭ Шаг C (1)</button>
+    <button class="amber" onclick="smartStep(20)">⏩ Шаг (20)</button>
+    <button class="green" onclick="smartStep(50000)">▶ Пуск</button>
+    <select id="target-sel" class="file-badge" onchange="switchTarget(this.value)">
+      <option value="sim">Target: Sim CPU (Python)</option>
+      <option value="fpga">Target: FPGA PZ-A7100-KFB</option>
+    </select>
+    <select id="port-sel" class="file-badge" onchange="switchPort(this.value)"><option>/dev/ttyUSB2</option></select>
+    <span id="status" class="status-text">Готов к работе</span>
+  </div>
+  <div class="main-grid">
+    <div class="left-col">
+      <div class="panel" id="left-top" style="flex:1;border:2px solid #10b981;" onclick="setFocusMode('c')">
+        <div class="tabs">
+          <div class="tab active" id="ctab-edit" onclick="switchCTab('edit')">C99 Код</div>
+          <div class="tab" id="ctab-dbg" onclick="switchCTab('dbg')">C99 Отладка (синхр.)</div>
+          <span id="focus-badge-c" style="margin-left:auto;font-size:11px;color:#6ee7b7;font-weight:bold;">🎯 Фокус: Шаг по C</span>
+        </div>
+        <textarea id="c-editor" spellcheck="false"></textarea>
+        <div id="c-listing" class="lst"></div>
       </div>
-      <textarea id="editor" spellcheck="false"></textarea>
-      <div class="lst" id="listing"></div>
-      <div class="lst" id="disasm"></div>
+      <div class="resizer" id="resizer-left"></div>
+      <div class="panel" id="left-bot" style="flex:1;border:2px solid #334155;" onclick="setFocusMode('asm')">
+        <div class="tabs">
+          <div class="tab active" id="tab-asm" onclick="switchTab('asm')">ASM Редактор</div>
+          <div class="tab" id="tab-lst" onclick="switchTab('lst')">Listing (Машинный код)</div>
+          <div class="tab" id="tab-dis" onclick="switchTab('dis')">DisAssembler</div>
+          <span id="focus-badge-asm" style="margin-left:auto;font-size:11px;color:#64748b;">Кликните для шага по ASM</span>
+        </div>
+        <textarea id="editor" spellcheck="false"></textarea>
+        <div id="listing" class="lst"></div>
+        <div id="disasm" class="lst"></div>
+      </div>
     </div>
-
-    <div class="resizer" id="resizer-left" style="margin: 6px 0;"></div>
-
-    <div class="panel" id="left-bot" style="flex: 0.85; min-height: 120px;">
-      <div class="leds">
-        <span>LED платы (PZ-A7100-KFB):</span>
-        <div class="led" id="led-4"></div><div class="led" id="led-3"></div>
-        <div class="led" id="led-2"></div><div class="led" id="led-1"></div><div class="led" id="led-0"></div>
+    <div class="left-col">
+      <div class="panel" id="right-top" style="flex:1.25;">
+        <div class="tabs">
+          <div class="tab active" id="rtab-cpu" onclick="switchRightTab('cpu')">Аппаратура CPU TRV20</div>
+          <div class="tab" id="rtab-mem" onclick="switchRightTab('mem')">Память BRAM / Стек</div>
+        </div>
+        <div id="view-cpu" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+          <div class="arch-box">
+            <div class="blk" id="blk-mem"><b>BRAM / AXI</b><br>4 трайта</div>
+            <div class="blk" id="blk-mmio"><b>MMIO 3×6</b><br>UART / GPIO</div>
+            <div class="blk" id="blk-decoder"><b>Декодер</b><br>3 ISA / 2 слота</div>
+            <div class="blk" id="blk-alu"><b>АЛУ / 2D-AGU</b><br>3 сумматора</div>
+          </div>
+          <div class="status-bar">
+            <span>PC: <b id="r-pc">0.0</b></span><span>ω: <b id="r-omega">0</b></span>
+            <span>a0/S: <b id="r-sdec">0</b> <small id="r-sfp"></small></span><span>Стек: <b id="r-stack">[]</b></span>
+          </div>
+          <div style="display:none"><span id="r-strits"></span></div>
+          <h3>Регистры t0 – t26 (<span style="color:#10b981;">■ изменено на шаге</span>)</h3>
+          <div class="reg-grid" id="reg-grid"></div>
+        </div>
+        <div id="view-mem" style="display:none;flex-direction:column;flex:1;min-height:0;">
+          <div class="mem-header"><span>Адрес | Hex | Троичный код (20 тритов) | Int | Float</span></div>
+          <div class="lst" id="mem-view" style="display:block;"></div>
+        </div>
       </div>
-      <h3>UART Терминал (115200 8N1)</h3>
-      <div class="term" id="term"></div>
+      <div class="resizer" id="resizer-right"></div>
+      <div class="panel" id="right-bot" style="flex:0.75;">
+        <div class="leds">
+          <span>LED платы:</span>
+          <div class="led" id="led-0"></div><div class="led" id="led-1"></div><div class="led" id="led-2"></div><div class="led" id="led-3"></div><div class="led" id="led-4" title="Heartbeat / LED5"></div>
+        </div>
+        <div class="term" id="term"></div>
+        <div style="display:flex;gap:6px;margin-top:6px;">
+          <input id="rx-input" class="console-in" placeholder="Ввод в UART RX (Enter)..." onkeydown="if(event.key==='Enter')sendUart()">
+          <button onclick="sendUart()">Отправить</button>
+        </div>
+      </div>
     </div>
   </div>
-
-  <!-- ПРАВАЯ КОЛОНКА: CPU TRV20 / Memory + Системная консоль -->
-  <div class="panel">
-    <div id="right-top" style="flex: 1.15; display: flex; flex-direction: column; min-height: 110px;">
-      <div class="tabs">
-        <div class="tab active" id="rtab-cpu" onclick="switchRightTab('cpu')">CPU TRV20</div>
-        <div class="tab" id="rtab-mem" onclick="switchRightTab('mem')">Memory</div>
-      </div>
-
-      <div id="view-cpu" style="display: flex; flex-direction: column; flex: 1; min-height: 0;">
-        <div class="arch-box">
-          <div class="blk" id="blk-mem"><strong>BRAM / AXI</strong><br>4 трайта</div>
-          <div class="blk" id="blk-mmio"><strong>MMIO 3×6</strong><br>UART / GPIO</div>
-          <div class="blk" id="blk-decoder"><strong>Декодер</strong><br>2 слота</div>
-          <div class="blk" id="blk-alu"><strong>АЛУ / AGU</strong><br>20 трит</div>
-        </div>
-
-        <div class="status-bar">
-          <span>PC: <strong id="r-pc">0.0</strong></span>
-          <span>ω: <strong id="r-omega" style="color:#f59e0b;">0</strong></span>
-          <span>S(dec): <strong id="r-sdec" style="color:#4ade80;">0</strong> <small id="r-sfp" style="color:#94a3b8;">(0.0)</small></span>
-          <span>Стек: <span id="r-stack">[]</span></span>
-          <span id="r-strits" style="color:#a78bfa;">00000_00000_00000_00000</span>
-        </div>
-
-        <h3>Регистровый файл (27 регистров: t0 – t26)</h3>
-        <div class="reg-grid" id="reg-grid" style="flex: 1;"></div>
-      </div>
-
-      <div id="view-mem" style="display: none; flex-direction: column; flex: 1; min-height: 0;">
-        <div class="mem-header">
-          <span>Адрес | Hex | Троичный код (20 тритов) | Int | Float</span>
-          <span style="color:#10b981;">■ Изменено</span>
-        </div>
-        <div class="lst" id="mem-view" style="display: block; flex: 1; font-size: 11px;"></div>
-      </div>
-    </div>
-
-    <div class="resizer" id="resizer-right" style="margin: 6px 0;"></div>
-
-    <div id="right-bot" style="flex: 0.85; display: flex; flex-direction: column; min-height: 60px;">
-      <h3>Системная консоль</h3>
-      <textarea id="rx-input" class="console-in" placeholder="Введите команду монитора и нажмите Enter (Shift+Enter — новая строка для массива)..." onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault(); sendUart();}"></textarea>
-    </div>
-  </div>
-</div>
-
-<script src="/app.js"></script>
+  <script src="/app.js"></script>
 </body>
 </html>

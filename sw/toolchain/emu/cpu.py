@@ -36,9 +36,17 @@ class Trv20Cpu:
         self.omega = 2 if val > 0 else (0 if val < 0 else 1)
 
     def _read_word(self, word_addr: int) -> int:
+        baddr = (word_addr << 2) & 0xFFFFFFFF
+        if baddr in (0x04060000, 0x04060008):
+            return pack_word_from_trits(int_to_trits(self.mmio.read(baddr, self.mem.get), 20))
         return self.mem.get(word_addr, 0x79797979)
 
     def _write_word(self, word_addr: int, val: int):
+        baddr = (word_addr << 2) & 0xFFFFFFFF
+        if baddr in (0x04060004, 0x00010000):
+            raw_int = trits_to_int(unpack_word_to_trits(val)[:18])
+            self.mmio.write(baddr, raw_int, lambda a, v: self.mem.__setitem__(a, v))
+            return
         self.mem[word_addr] = val & 0xFFFFFFFF
 
     def _trit_shift(self, val: int, shift: int) -> int:
@@ -168,17 +176,17 @@ class Trv20Cpu:
         elif op == -9:
             self._set_reg(rd, self._trit_shift(self.regs[rs1], imm10 if funct == 1 else -imm10))
         elif op == -8:  self._set_reg(rd, trits_to_int(unpack_word_to_trits(self._read_word(self.regs[rs1] + imm10))[:18]))
-        elif op == -7:  self._write_word(self.regs[rs1] + imm10, pack_word_from_trits(int_to_trits(self.regs[rs2], 20)))
+        elif op == -7:  self._write_word(self.regs[rs1] + imm10, pack_word_from_trits(int_to_trits(self.regs[rd], 20)))
         elif op == -6:  self._set_reg(rd, self.pc + (imm10 * 59049))
         elif op == -5:  self._set_reg(rd, imm10 * 59049)
         elif op == -4:  self._set_reg(rd, self.pc + 1); next_pc = self.pc + imm10
         elif op == -3:  self._set_reg(rd, self.pc + 1); next_pc = self.regs[rs1] + imm10
         elif op == 1:
-            off7 = trits_to_int(tr20[3:10])
-            if (self.regs[rs1] == self.regs[rs2] if funct == 0 else self.regs[rs1] != self.regs[rs2]): next_pc = self.pc + off7
+            off7, f_b = trits_to_int(tr20[3:10]), trits_to_int(tr20[0:3])
+            if (self.regs[rs1] == self.regs[rs2] if f_b == 0 else self.regs[rs1] != self.regs[rs2]): next_pc = self.pc + off7
         elif op == 2:
-            off7 = trits_to_int(tr20[3:10])
-            if (self.regs[rs1] < self.regs[rs2] if funct == -1 else self.regs[rs1] >= self.regs[rs2]): next_pc = self.pc + off7
+            off7, f_b = trits_to_int(tr20[3:10]), trits_to_int(tr20[0:3])
+            if (self.regs[rs1] < self.regs[rs2] if f_b == -1 else self.regs[rs1] >= self.regs[rs2]): next_pc = self.pc + off7
         elif op == 3:
             off_n, off_p = trits_to_int(tr20[5:10]), trits_to_int(tr20[0:5])
             if self.regs[rs1] < 0: next_pc = self.pc + off_n

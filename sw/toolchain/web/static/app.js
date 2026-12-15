@@ -1,20 +1,33 @@
-function escHtml(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+window._focusMode = 'c';
+function escHtml(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 
-function openAsmFile(ev) {
-  const file = ev.target.files[0];
-  if (!file) return;
+function setFocusMode(mode) {
+  window._focusMode = mode;
+  document.getElementById('left-top').style.borderColor = (mode === 'c') ? '#10b981' : '#334155';
+  document.getElementById('left-bot').style.borderColor = (mode === 'asm') ? '#3b82f6' : '#334155';
+  document.getElementById('focus-badge-c').style.color = (mode === 'c') ? '#6ee7b7' : '#64748b';
+  document.getElementById('focus-badge-c').textContent = (mode === 'c') ? '🎯 Фокус: Шаг по C' : 'Кликните для шага по C';
+  document.getElementById('focus-badge-asm').style.color = (mode === 'asm') ? '#93c5fd' : '#64748b';
+  document.getElementById('focus-badge-asm').textContent = (mode === 'asm') ? '🎯 Фокус: Шаг по ASM' : 'Кликните для шага по ASM';
+  document.getElementById('btn-step1').textContent = (mode === 'c') ? '⏭ Шаг C (1)' : '⏭ Шаг ASM (1)';
+}
+
+function openAnyFile(ev, kind) {
+  const file = ev.target.files[0]; if (!file) return;
   document.getElementById('cur-file').textContent = file.name;
   const reader = new FileReader();
   reader.onload = (e) => {
-    document.getElementById('editor').value = e.target.result;
-    localStorage.setItem('trv20_last_file', file.name);
-    localStorage.setItem('trv20_last_src', e.target.result);
-    switchTab('asm');
-    document.getElementById('status').textContent = '📄 Файл загружен и запомнен';
-    document.getElementById('status').style.color = '#38bdf8';
+    if (kind === 'c') { document.getElementById('c-editor').value = e.target.result; switchCTab('edit'); setFocusMode('c'); }
+    else { document.getElementById('editor').value = e.target.result; switchTab('asm'); setFocusMode('asm'); }
+    document.getElementById('status').textContent = '📄 Загружен: ' + file.name;
   };
-  reader.readAsText(file, 'UTF-8');
-  ev.target.value = '';
+  reader.readAsText(file, 'UTF-8'); ev.target.value = '';
+}
+
+function switchCTab(t) {
+  ['edit', 'dbg'].forEach(x => document.getElementById('ctab-' + x).classList.toggle('active', t === x));
+  document.getElementById('c-editor').style.display = (t === 'edit') ? 'block' : 'none';
+  document.getElementById('c-listing').style.display = (t === 'dbg') ? 'block' : 'none';
 }
 
 function switchTab(t) {
@@ -25,18 +38,10 @@ function switchTab(t) {
 }
 
 function switchRightTab(t) {
-  document.getElementById('rtab-cpu').classList.toggle('active', t === 'cpu');
-  document.getElementById('rtab-mem').classList.toggle('active', t === 'mem');
-  document.getElementById('view-cpu').style.display = (t === 'cpu') ? 'flex' : 'none';
-  document.getElementById('view-mem').style.display = (t === 'mem') ? 'flex' : 'none';
-}
-
-function fmtSlots(text, isCur, activeSlot) {
-  if (!isCur || !text.includes('|')) return text;
-  const parts = text.split('|');
-  const s0 = activeSlot === 0 ? `<span class="slot-active">${parts[0].trim()}</span>` : parts[0].trim();
-  const s1 = activeSlot === 1 ? `<span class="slot-active">${parts[1].trim()}</span>` : parts[1].trim();
-  return `${s0} | ${s1}`;
+  ['cpu', 'mem'].forEach(x => {
+    document.getElementById('rtab-' + x).classList.toggle('active', t === x);
+    document.getElementById('view-' + x).style.display = (t === x) ? 'flex' : 'none';
+  });
 }
 
 async function toggleBp(addr, slot) {
@@ -45,19 +50,39 @@ async function toggleBp(addr, slot) {
   render(await res.json());
 }
 
-function renderListing(rows, curPc, curSlot, isHalted, bps) {
+function renderCListing(cLines, curCLine, isHalted, rows, bps) {
+  const box = document.getElementById('c-listing');
+  if (!cLines || !cLines.length) return;
   const bpSet = new Set(bps || []);
-  const lst = document.getElementById('listing');
-  lst.innerHTML = rows.map(r => {
+  const clineMap = {};
+  (rows || []).forEach(r => {
+    if (r.c_line && r.addr !== null && r.slot !== null && !(r.c_line in clineMap)) {
+      clineMap[r.c_line] = [r.addr, r.slot];
+    }
+  });
+  box.innerHTML = cLines.map((ln, idx) => {
+    const lno = idx + 1;
+    const target = clineMap[lno];
+    const hasBp = target ? bpSet.has(`${target[0]}:${target[1]}`) : false;
+    const isCur = (lno === curCLine);
+    const bg = isCur ? (isHalted ? 'background:#991b1b;color:#fef08a;font-weight:bold;' : 'background:#065f46;color:#ecfdf5;font-weight:bold;border-left:4px solid #10b981;') : (hasBp ? 'background:#450a0a;border-left:3px solid #ef4444;' : '');
+    const clickAttr = target ? `onclick="toggleBp(${target[0]}, ${target[1]})" title="Клик: точка останова на строке ${lno} (PC=${target[0]}.${target[1]})" style="cursor:pointer;white-space:pre;${bg}"` : `style="white-space:pre;${bg}"`;
+    const marker = hasBp ? '🔴 ' : '   ';
+    return `<div id="${isCur ? 'cur-c-row' : ''}" ${clickAttr}>${marker}<span style="color:${isCur ? '#6ee7b7' : '#64748b'}">${String(lno).padStart(3, ' ')} |</span> ${escHtml(ln)}</div>`;
+  }).join('');
+}
+
+function renderListing(rows, curPc, curSlot, isHalted, bps, curCLine) {
+  const bpSet = new Set(bps || []);
+  document.getElementById('listing').innerHTML = rows.map(r => {
     const isCur = (r.addr === curPc && r.slot === curSlot);
+    const inCBlock = (!isCur && curCLine && r.c_line === curCLine);
     const hasBp = (r.addr !== null && r.slot !== null && bpSet.has(`${r.addr}:${r.slot}`));
     const canBp = (r.addr !== null && r.slot !== null);
     const curBg = isHalted ? 'background:#991b1b;color:#fef08a;font-weight:bold;border-left:4px solid #f59e0b;' : 'background:#1d4ed8;color:#ffffff;font-weight:bold;';
-    const bpBg = hasBp && !isCur ? 'background:#450a0a;border-left:3px solid #ef4444;' : '';
-    const style = r.error ? 'background:#7f1d1d;color:#fecaca;' : (isCur ? curBg : bpBg);
-    const marker = hasBp ? '🔴 ' : (canBp ? '   ' : '   ');
+    const style = r.error ? 'background:#7f1d1d;color:#fecaca;' : (isCur ? curBg : (hasBp ? 'background:#450a0a;border-left:3px solid #ef4444;' : (inCBlock ? 'background:#1e3a5f;' : '')));
     const clickAttr = canBp ? `onclick="toggleBp(${r.addr}, ${r.slot})" style="cursor:pointer;white-space:pre;${style}"` : `style="white-space:pre;${style}"`;
-    return `<div id="${isCur ? 'cur-lst-row' : ''}" ${clickAttr}>${marker}<span style="color:${isCur ? '#fde047' : '#64748b'}">${escHtml(r.prefix)}</span> | ${escHtml(r.text)}</div>`;
+    return `<div id="${isCur ? 'cur-lst-row' : ''}" ${clickAttr}>${hasBp ? '🔴 ' : '   '}<span style="color:${isCur ? '#fde047' : '#64748b'}">${escHtml(r.prefix)}</span> | ${escHtml(r.text)}</div>`;
   }).join('');
 }
 
@@ -67,7 +92,6 @@ function render(st) {
   document.getElementById('r-omega').textContent = st.omega;
   document.getElementById('r-sdec').textContent = st.s;
   document.getElementById('r-sfp').textContent = `(${(st.s / 14348907).toFixed(6)})`;
-  document.getElementById('r-strits').textContent = st.s_trits;
   document.getElementById('r-stack').textContent = JSON.stringify(st.call_stack);
   document.getElementById('term').textContent = st.uart_tx;
   document.getElementById('term').scrollTop = document.getElementById('term').scrollHeight;
@@ -79,124 +103,83 @@ function render(st) {
   if (st.regs) {
     document.getElementById('reg-grid').innerHTML = st.regs.map(r => {
       const cls = (r.idx >= 1 && r.idx <= 5) ? 'setun' : ((r.idx >= 9 && r.idx <= 14) ? 'arr' : '');
-      const changed = (window._prevRegs[r.idx] !== undefined && window._prevRegs[r.idx] !== r.hex) ? 'reg-changed' : '';
-      window._prevRegs[r.idx] = r.hex;
-      const disp = (r.idx === 4) ? r.hex : `${r.val} (${r.hex.slice(2)})`;
-      return `<div class="reg-item ${cls} ${changed}" title="${r.hex}"><span><b>${r.name}</b> <small style="color:#94a3b8">${r.alias}</small></span><span>${disp}</span></div>`;
+      const prev = window._prevRegs[r.idx];
+      const changed = (prev !== undefined && prev !== r.val);
+      window._prevRegs[r.idx] = r.val;
+      const disp = (r.idx === 4) ? r.hex : (changed ? `${prev} → <b>${r.val}</b>` : `${r.val} (${r.hex.slice(2)})`);
+      return `<div class="reg-item ${cls} ${changed ? 'reg-changed' : ''}" title="${r.hex}"><span><b>${r.name}</b> <small style="color:#94a3b8">${r.alias}</small></span><span>${disp}</span></div>`;
     }).join('');
   }
 
   window._prevMem = window._prevMem || {};
   if (st.mem_words) {
     document.getElementById('mem-view').innerHTML = st.mem_words.map(m => {
-      const changed = (window._prevMem[m.addr] !== undefined && window._prevMem[m.addr] !== m.hex);
+      const prevHex = window._prevMem[m.addr];
+      const changed = (prevHex !== undefined && prevHex !== m.hex);
       window._prevMem[m.addr] = m.hex;
       const isPc = (m.addr === st.pc);
-      const bg = changed ? 'background:#065f46;color:#ecfdf5;font-weight:bold;' : (isPc ? 'background:#1e3a8a;color:#93c5fd;' : (m.used ? 'color:#e2e8f0;' : 'color:#475569;'));
-      return `<div title="Setun FP пара [${m.addr},${m.addr+1}] = ${m.fp_pair}" style="white-space:pre;${bg}">[${String(m.addr).padStart(4, '0')}] ${m.hex} | <span style="color:#a78bfa">${m.trits}</span> | ${m.val} | <span style="color:#38bdf8">${m.flt}</span></div>`;
+      const rowId = changed ? 'cur-mem-changed' : (isPc ? 'cur-mem-pc' : '');
+      const bg = changed ? 'background:#1e3a8a;color:#93c5fd;font-weight:bold;' : (isPc ? 'background:#1e3a8a;color:#93c5fd;' : (m.used ? 'color:#e2e8f0;' : 'color:#475569;'));
+      const valStr = changed ? `${prevHex} → <b>${m.hex}</b> (${m.val})` : `${m.hex} (${m.val})`;
+      return `<div id="${rowId}" style="white-space:pre;${bg}">[${String(m.addr).padStart(4, '0')}] ${valStr} | <span style="color:#a78bfa">${m.trits}</span></div>`;
     }).join('');
   }
 
-  renderListing(st.listing || [], st.pc, st.slot, st.halted, st.breakpoints);
-  if (st.hit_bp) { document.getElementById('status').textContent = `🔴 Breakpoint на [${st.pc}.${st.slot}]`; document.getElementById('status').style.color = '#f87171'; }
-  if (st.halted) {
-    document.getElementById('status').textContent = '🛑 HALT — программа остановлена';
-    document.getElementById('status').style.color = '#fbbf24';
-  }
+  renderCListing(st.c_lines || [], st.cur_c_line, st.halted, st.listing || [], st.breakpoints);
+  renderListing(st.listing || [], st.pc, st.slot, st.halted, st.breakpoints, st.cur_c_line);
+  if (st.halted) { document.getElementById('status').textContent = '🛑 HALT — программа завершена'; document.getElementById('status').style.color = '#fbbf24'; }
   document.getElementById('disasm').innerHTML = (st.mem_dump || []).map(r => {
     const isCur = (r.addr === st.pc);
-    return `<div class="${isCur ? 'cur' : ''}" style="${isCur && st.halted ? 'background:#991b1b;color:#fef08a;' : ''}">[${String(r.addr).padStart(3, '0')}] ${r.hex} -> ${fmtSlots(r.disasm || '', isCur, st.slot)}</div>`;
+    return `<div class="${isCur ? 'cur' : ''}">[${String(r.addr).padStart(3, '0')}] ${r.hex} -> ${escHtml(r.disasm || '')}</div>`;
   }).join('');
+}
+
+async function compileC() {
+  const c_src = document.getElementById('c-editor').value;
+  const res = await fetch('/api/load_c', { method: 'POST', body: JSON.stringify({ c_src }) });
+  const data = await res.json();
+  if (data.asm_src) document.getElementById('editor').value = data.asm_src;
+  if (data.status === 'error') {
+    document.getElementById('status').textContent = '❌ ' + data.error; document.getElementById('status').style.color = '#f87171';
+    if (data.listing) { renderListing(data.listing, -1, -1, false, [], null); switchTab('lst'); }
+  } else {
+    window._prevRegs = {}; window._prevMem = {};
+    document.getElementById('status').textContent = '✅ C99 скомпилирован в TRV20 ASM и загружен'; document.getElementById('status').style.color = '#4ade80';
+    render(data); switchCTab('dbg'); switchTab('lst'); setFocusMode('c');
+  }
 }
 
 async function loadCode() {
   const src = document.getElementById('editor').value;
-  localStorage.setItem('trv20_last_src', src);
   const res = await fetch('/api/load', { method: 'POST', body: JSON.stringify({ src }) });
   const data = await res.json();
-  if (data.status === 'error') {
-    document.getElementById('status').textContent = '❌ ' + data.error;
-    document.getElementById('status').style.color = '#f87171';
-    if (data.listing) { renderListing(data.listing, -1, -1, false, []); switchTab('lst'); }
-  } else {
-    window._prevRegs = {}; window._prevMem = {};
-    document.getElementById('status').textContent = '✅ Скомпилировано и загружено в ОЗУ';
-    document.getElementById('status').style.color = '#4ade80';
-    render(data); switchTab('lst');
-  }
+  if (data.status === 'error') { document.getElementById('status').textContent = '❌ ' + data.error; document.getElementById('status').style.color = '#f87171'; }
+  else { window._prevRegs = {}; window._prevMem = {}; document.getElementById('status').textContent = '✅ ASM загружен в ОЗУ'; document.getElementById('status').style.color = '#4ade80'; render(data); switchTab('lst'); setFocusMode('asm'); }
 }
 
-async function refreshPorts() {
-  const res = await fetch('/api/ports');
-  const data = await res.json();
-  const sel = document.getElementById('port-sel');
-  if (!sel || !data.ports.length) return;
-  const saved = localStorage.getItem('trv20_tty_port') || data.active_port;
-  sel.innerHTML = data.ports.map(p => `<option value="${p}" ${p === saved ? "selected" : ""}>${p}</option>`).join('');
-}
-async function switchPort(port) {
-  localStorage.setItem('trv20_tty_port', port);
-  const tgt = document.getElementById('target-sel').value;
-  const res = await fetch('/api/target', { method: 'POST', body: JSON.stringify({ target: tgt, port }) });
-  const data = await res.json();
-  document.getElementById('status').textContent = `🔌 Порт: ${port}`;
-  render(data);
-}
-async function refreshPorts() {
-  const res = await fetch('/api/ports');
-  const data = await res.json();
-  const sel = document.getElementById('port-sel');
-  if (!sel || !data.ports.length) return;
-  const saved = localStorage.getItem('trv20_tty_port') || data.active_port;
-  sel.innerHTML = data.ports.map(p => `<option value="${p}" ${p === saved ? "selected" : ""}>${p}</option>`).join('');
-}
-async function switchPort(port) {
-  localStorage.setItem('trv20_tty_port', port);
-  const tgt = document.getElementById('target-sel').value;
-  const res = await fetch('/api/target', { method: 'POST', body: JSON.stringify({ target: tgt, port }) });
-  const data = await res.json();
-  document.getElementById('status').textContent = `🔌 Порт: ${port}`;
-  render(data);
-}
-async function switchTarget(key) {
-  const port = document.getElementById('port-sel').value;
-  const res = await fetch('/api/target', { method: 'POST', body: JSON.stringify({ target: key, port }) });
-  const data = await res.json();
-  document.getElementById('status').textContent = `🎯 Цель: ${data.target}`;
-  render(data);
-}
 async function resetCpu() {
   window._prevRegs = {}; window._prevMem = {};
   const res = await fetch('/api/reset', { method: 'POST' });
-  const data = await res.json();
-  document.getElementById('status').textContent = '🔄 CPU сброшен (PC = 0.0)';
-  document.getElementById('status').style.color = '#38bdf8';
-  render(data);
+  document.getElementById('status').textContent = '🔄 CPU сброшен (PC = 0.0)'; render(await res.json());
 }
 
-async function step(n) {
-  let res = await fetch('/api/step', { method: 'POST', body: JSON.stringify({ steps: n }) });
+async function smartStep(n) {
+  let res = await fetch('/api/step', { method: 'POST', body: JSON.stringify({ steps: n, mode: window._focusMode }) });
   let data = await res.json();
-  if (data.status === 'unloaded') {
-    await loadCode();
-    res = await fetch('/api/step', { method: 'POST', body: JSON.stringify({ steps: n }) });
-    data = await res.json();
-  }
+  if (data.status === 'unloaded') { await compileC(); res = await fetch('/api/step', { method: 'POST', body: JSON.stringify({ steps: n, mode: window._focusMode }) }); data = await res.json(); }
   render(data);
-  const curEl = document.getElementById('cur-lst-row');
-  if (curEl) curEl.scrollIntoView({ block: 'nearest' });
+  const cEl = document.getElementById('cur-c-row'); if (cEl) cEl.scrollIntoView({ block: 'center' });
+  const aEl = document.getElementById('cur-lst-row'); if (aEl) aEl.scrollIntoView({ block: 'center' }); const mEl = document.getElementById('cur-mem-changed') || document.getElementById('cur-mem-pc'); if (mEl) mEl.scrollIntoView({ block: 'center' });
 }
 
-async function sendUart() {
-  const inp = document.getElementById('rx-input');
-  const lines = inp.value.split(/\r?\n/);
-  inp.value = '';
-  for (const ln of lines) {
-    if (!ln.trim()) continue;
-    await fetch('/api/uart_rx', { method: 'POST', body: JSON.stringify({ text: ln + '\r' }) });
-    await step(500);
-  }
+async function refreshPorts() {
+  const res = await fetch('/api/ports'); const data = await res.json();
+  const sel = document.getElementById('port-sel');
+  if (sel && data.ports.length) sel.innerHTML = data.ports.map(p => `<option value="${p}">${p}</option>`).join('');
 }
+async function switchPort(port) { const r = await fetch('/api/target', { method: 'POST', body: JSON.stringify({ target: document.getElementById('target-sel').value, port }) }); render(await r.json()); }
+async function switchTarget(key) { const r = await fetch('/api/target', { method: 'POST', body: JSON.stringify({ target: key, port: document.getElementById('port-sel').value }) }); render(await r.json()); }
+async function sendUart() { const inp = document.getElementById('rx-input'); await fetch('/api/uart_rx', { method: 'POST', body: JSON.stringify({ text: inp.value + '\r' }) }); inp.value = ''; await smartStep(200); }
 
 function makeResizer(resId, topId, botId) {
   const res = document.getElementById(resId), topEl = document.getElementById(topId), botEl = document.getElementById(botId);
@@ -205,32 +188,18 @@ function makeResizer(resId, topId, botId) {
   document.addEventListener("mousemove", (e) => {
     if (!dragging) return;
     const tRect = topEl.getBoundingClientRect(), bRect = botEl.getBoundingClientRect(), total = tRect.height + bRect.height;
-    const newTop = Math.max(80, Math.min(total - 80, e.clientY - tRect.top));
-    const ratio = newTop / total;
+    const ratio = Math.max(80, Math.min(total - 80, e.clientY - tRect.top)) / total;
     topEl.style.flex = ratio.toFixed(4); botEl.style.flex = (1 - ratio).toFixed(4);
   });
   document.addEventListener("mouseup", () => { if (dragging) { dragging = false; res.classList.remove("dragging"); } });
 }
 
 async function init() {
-  makeResizer("resizer-left", "left-top", "left-bot");
-  makeResizer("resizer-right", "right-top", "right-bot");
+  makeResizer("resizer-left", "left-top", "left-bot"); makeResizer("resizer-right", "right-top", "right-bot");
   await refreshPorts();
-  await refreshPorts();
-  const savedSrc = localStorage.getItem('trv20_last_src');
-  const savedName = localStorage.getItem('trv20_last_file');
-  if (savedSrc) {
-    document.getElementById('editor').value = savedSrc;
-    if (savedName) document.getElementById('cur-file').textContent = savedName;
-  } else {
-    const res = await fetch('/api/default_src');
-    const data = await res.json();
-    document.getElementById('editor').value = data.src;
-  }
-  const names = ["0", "S", "R", "F", "S_BASE", "S_LINK", "ra", "sp", "gp", "B-", "I-", "B0", "I0", "B+", "I+", "a3", "a4", "a5", "a6", "a7", "s0", "s1", "s2", "s3", "s4", "s5", "s6"];
-  document.getElementById('reg-grid').innerHTML = names.map((al, i) => {
-    const cls = (i >= 1 && i <= 5) ? 'setun' : ((i >= 9 && i <= 14) ? 'arr' : '');
-    return `<div class="reg-item ${cls}"><span><b>t${i}</b> <small style="color:#94a3b8">${al}</small></span><span>0</span></div>`;
-  }).join('');
+  const res = await fetch('/api/default_src'); const data = await res.json();
+  document.getElementById('c-editor').value = data.c_src || '';
+  document.getElementById('editor').value = data.src || '';
+  setFocusMode('c');
 }
 init();
