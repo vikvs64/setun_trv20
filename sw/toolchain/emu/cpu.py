@@ -126,7 +126,7 @@ class Trv20Cpu:
             if self.omega == 2: return word_addr, 0, True
         return next_pc, next_slot, False
 
-    def _exec_trv20c9(self, sl: list[int], next_pc: int, next_slot: int):
+    def _exec_trv20c9(self, sl: list[int], cur_slot: int, next_pc: int, next_slot: int):
         op = trits_to_int(sl[6:9])
         rd = trits_to_int(sl[3:6]) + 13
         a2 = trits_to_int(sl[0:3])
