@@ -35,3 +35,10 @@ h3 { margin: 0 0 8px 0; font-size: 13px; color: #94a3b8; text-transform: upperca
 .mem-header { font-family: monospace; font-size: 11px; color: #94a3b8; margin-bottom: 4px; display: flex; justify-content: space-between; }
 .resizer { height: 6px; cursor: row-resize; background: #334155; border-radius: 3px; margin: 2px 0; flex-shrink: 0; transition: background 0.15s; }
 .resizer:hover, .resizer.dragging { background: #3b82f6; }
+
+.term:focus { outline: 1px solid #10b981; }
+.term-cursor { display: inline-block; width: 7px; background: #4ade80; animation: blink 1s step-end infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+.led.neg { background: #3b82f6; box-shadow: 0 0 10px #3b82f6; border-color: #93c5fd; }
+.led.pos { background: #ef4444; box-shadow: 0 0 10px #ef4444; border-color: #fca5a5; }

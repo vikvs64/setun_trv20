@@ -7,10 +7,11 @@ from pycparser import c_parser
 from sw.toolchain.cc.codegen import CodeGen
 from sw.toolchain.asm.assembler import assemble
 from sw.toolchain.emu.cpu import Trv20Cpu
+from sw.toolchain.emu.mmio import MmioController
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("source"); ap.add_argument("-S", "--asm-only", action="store_true"); ap.add_argument("-o", "--output"); ap.add_argument("--run", action="store_true")
+    ap.add_argument("source"); ap.add_argument("-S", "--asm-only", action="store_true"); ap.add_argument("-o", "--output"); ap.add_argument("--run", action="store_true"); ap.add_argument("--input", default="")
     args = ap.parse_args()
     c_code = subprocess.run(["gcc", "-E", "-P", "-nostdinc", f"-I{ROOT/'sw'/'include'}", args.source], capture_output=True, text=True, check=True).stdout
     asm_text = CodeGen().compile_ast(c_parser.CParser().parse(c_code, filename=args.source))
@@ -20,7 +21,7 @@ def main():
     mem, _, err = assemble(asm_text.splitlines())
     if err: print(asm_text); sys.exit(f"❌ ASM error: {err}")
     if args.run:
-        cpu = Trv20Cpu(mem_init=mem); steps = 0
+        cpu = Trv20Cpu(mem_init=mem, mmio=MmioController(rx_seed=args.input, interactive=False)); steps = 0
         while not cpu.halted and steps < 2000000: cpu.step(); steps += 1
         print(f"\n✔ C-программа выполнена за {steps} шагов (a0/t1={cpu.regs[1]}, LEDs=0b{cpu.mmio.leds:05b})")
 if __name__ == "__main__": main()

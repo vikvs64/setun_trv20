@@ -15,7 +15,8 @@
     <button onclick="resetCpu()">🔄 Reset</button>
     <button class="amber" id="btn-step1" onclick="smartStep(1)">⏭ Шаг C (1)</button>
     <button class="amber" onclick="smartStep(20)">⏩ Шаг (20)</button>
-    <button class="green" onclick="smartStep(50000)">▶ Пуск</button>
+    <button class="green" id="btn-run" onclick="runContinuous()">▶ Пуск</button>
+    <button id="btn-stop" onclick="stopRun()" style="display:none;background:#dc2626;color:#fff;">⏹ Стоп</button>
     <select id="target-sel" class="file-badge" onchange="switchTarget(this.value)">
       <option value="sim">Target: Sim CPU (Python)</option>
       <option value="fpga">Target: FPGA PZ-A7100-KFB</option>
@@ -79,11 +80,7 @@
           <span>LED платы:</span>
           <div class="led" id="led-0"></div><div class="led" id="led-1"></div><div class="led" id="led-2"></div><div class="led" id="led-3"></div><div class="led" id="led-4" title="Heartbeat / LED5"></div>
         </div>
-        <div class="term" id="term"></div>
-        <div style="display:flex;gap:6px;margin-top:6px;">
-          <input id="rx-input" class="console-in" placeholder="Ввод в UART RX (Enter)..." onkeydown="if(event.key==='Enter')sendUart()">
-          <button onclick="sendUart()">Отправить</button>
-        </div>
+        <div class="term" id="term" tabindex="0" title="Кликните и печатайте с клавиатуры (Enter — отправка в UART RX)"></div>
       </div>
     </div>
   </div>

@@ -24,12 +24,16 @@ class SimTarget(SdbTarget):
 
     def step(self, count: int = 1) -> str:
         self.stop_reason = "step"
+        self.cpu.mmio.waiting_rx = False
         for i in range(count):
             if i > 0 and (self.cpu.pc, self.cpu.slot) in self.breakpoints:
                 self.stop_reason = "breakpoint"
                 break
             if not self.cpu.step():
                 self.stop_reason = "halt"
+                break
+            if count > 1 and self.cpu.mmio.waiting_rx:
+                self.stop_reason = "waiting_rx"
                 break
             if count > 1 and (self.cpu.pc, self.cpu.slot) in self.breakpoints:
                 self.stop_reason = "breakpoint"
@@ -79,6 +83,7 @@ class SimTarget(SdbTarget):
             "status": "ok",
             "target": self.name,
             "halted": c.halted,
+            "waiting_rx": (self.stop_reason == "waiting_rx"),
             "hit_bp": (self.stop_reason == "breakpoint"),
             "breakpoints": [f"{a}:{sl}" for a, sl in sorted(self.breakpoints)],
             "pc": c.pc,
@@ -88,6 +93,7 @@ class SimTarget(SdbTarget):
             "s_trits": format_trits20(s_word),
             "omega": "-" if c.omega == 0 else ("0" if c.omega == 1 else "+"),
             "leds": c.mmio.leds,
+            "led_trits": list(c.mmio.led_trits),
             "call_stack": list(c.call_stack),
             "uart_tx": c.mmio.tx_log,
             "active_blocks": c.active_blocks,

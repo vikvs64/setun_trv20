@@ -1,4 +1,7 @@
 window._focusMode = 'c';
+window._running = false;
+window._termTx = '';
+window._termInBuf = '';
 function escHtml(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 
 function setFocusMode(mode) {
@@ -93,11 +96,19 @@ function render(st) {
   document.getElementById('r-sdec').textContent = st.s;
   document.getElementById('r-sfp').textContent = `(${(st.s / 14348907).toFixed(6)})`;
   document.getElementById('r-stack').textContent = JSON.stringify(st.call_stack);
-  document.getElementById('term').textContent = st.uart_tx;
-  document.getElementById('term').scrollTop = document.getElementById('term').scrollHeight;
+  window._termTx = st.uart_tx || '';
+  renderTerminal();
 
   ['mem', 'mmio', 'decoder', 'alu'].forEach(b => document.getElementById('blk-' + b).classList.toggle('active', (st.active_blocks || []).includes(b)));
-  for (let i = 0; i < 5; i++) document.getElementById('led-' + i).classList.toggle('on', Boolean((st.leds >> i) & 1));
+  const lt = st.led_trits || new Array(5).fill(1);
+  for (let i = 0; i < 5; i++) {
+    const el = document.getElementById('led-' + i);
+    const t = (lt[i] !== undefined) ? lt[i] : 1;
+    el.classList.remove('on', 'neg', 'pos');
+    if (t === 0) { el.classList.add('neg'); el.title = 'Трит: - (Синий)'; }
+    else if (t === 2) { el.classList.add('pos'); el.title = 'Трит: + (Красный)'; }
+    else { el.title = 'Трит: 0 (Выкл)'; }
+  }
 
   window._prevRegs = window._prevRegs || {};
   if (st.regs) {
@@ -128,6 +139,8 @@ function render(st) {
   renderCListing(st.c_lines || [], st.cur_c_line, st.halted, st.listing || [], st.breakpoints);
   renderListing(st.listing || [], st.pc, st.slot, st.halted, st.breakpoints, st.cur_c_line);
   if (st.halted) { document.getElementById('status').textContent = '🛑 HALT — программа завершена'; document.getElementById('status').style.color = '#fbbf24'; }
+  else if (st.hit_bp) { document.getElementById('status').textContent = '🔴 Точка останова (BP)'; document.getElementById('status').style.color = '#f87171'; }
+  else if (st.waiting_rx) { document.getElementById('status').textContent = '⌨ Ожидание ввода в консоль...'; document.getElementById('status').style.color = '#38bdf8'; const tEl = document.getElementById('term'); if (tEl) tEl.focus(); }
   document.getElementById('disasm').innerHTML = (st.mem_dump || []).map(r => {
     const isCur = (r.addr === st.pc);
     return `<div class="${isCur ? 'cur' : ''}">[${String(r.addr).padStart(3, '0')}] ${r.hex} -> ${escHtml(r.disasm || '')}</div>`;
@@ -179,7 +192,61 @@ async function refreshPorts() {
 }
 async function switchPort(port) { const r = await fetch('/api/target', { method: 'POST', body: JSON.stringify({ target: document.getElementById('target-sel').value, port }) }); render(await r.json()); }
 async function switchTarget(key) { const r = await fetch('/api/target', { method: 'POST', body: JSON.stringify({ target: key, port: document.getElementById('port-sel').value }) }); render(await r.json()); }
-async function sendUart() { const inp = document.getElementById('rx-input'); await fetch('/api/uart_rx', { method: 'POST', body: JSON.stringify({ text: inp.value + '\r' }) }); inp.value = ''; await smartStep(200); }
+function renderTerminal() {
+  const el = document.getElementById('term');
+  if (!el) return;
+  el.innerHTML = escHtml(window._termTx) + '<span style="color:#fef08a">' + escHtml(window._termInBuf) + '</span><span class="term-cursor">&nbsp;</span>';
+  el.scrollTop = el.scrollHeight;
+}
+async function flushUartInput() {
+  const payload = window._termInBuf + '\r';
+  window._termInBuf = '';
+  renderTerminal();
+  await fetch('/api/uart_rx', { method: 'POST', body: JSON.stringify({ text: payload }) });
+  await runContinuous();
+}
+function stopRun() { window._running = false; }
+async function runContinuous() {
+  if (window._running) return;
+  window._running = true;
+  const btnRun = document.getElementById('btn-run'), btnStop = document.getElementById('btn-stop');
+  if (btnRun) btnRun.style.display = 'none';
+  if (btnStop) btnStop.style.display = 'inline-block';
+  document.getElementById('status').textContent = '▶ Выполнение...';
+  document.getElementById('status').style.color = '#4ade80';
+  try {
+    while (window._running) {
+      let res = await fetch('/api/step', { method: 'POST', body: JSON.stringify({ steps: 50000, mode: window._focusMode }) });
+      let data = await res.json();
+      if (data.status === 'unloaded') { await compileC(); continue; }
+      render(data);
+      if (data.halted || data.hit_bp || data.waiting_rx) break;
+      await new Promise(r => setTimeout(r, 15));
+    }
+  } finally {
+    window._running = false;
+    if (btnRun) btnRun.style.display = 'inline-block';
+    if (btnStop) btnStop.style.display = 'none';
+    const cEl = document.getElementById('cur-c-row'); if (cEl) cEl.scrollIntoView({ block: 'center' });
+    const aEl = document.getElementById('cur-lst-row'); if (aEl) aEl.scrollIntoView({ block: 'center' });
+  }
+}
+function initTerminalConsole() {
+  const el = document.getElementById('term');
+  if (!el) return;
+  el.addEventListener('keydown', async (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Enter') { e.preventDefault(); await flushUartInput(); }
+    else if (e.key === 'Backspace') { e.preventDefault(); window._termInBuf = window._termInBuf.slice(0, -1); renderTerminal(); }
+    else if (e.key.length === 1) { e.preventDefault(); window._termInBuf += e.key; renderTerminal(); }
+  });
+  el.addEventListener('paste', (e) => {
+    e.preventDefault();
+    const txt = (e.clipboardData || window.clipboardData).getData('text');
+    if (txt) { window._termInBuf += txt.replace(/\r?\n/g, ''); renderTerminal(); }
+  });
+  renderTerminal();
+}
 
 function makeResizer(resId, topId, botId) {
   const res = document.getElementById(resId), topEl = document.getElementById(topId), botEl = document.getElementById(botId);
@@ -200,6 +267,7 @@ async function init() {
   const res = await fetch('/api/default_src'); const data = await res.json();
   document.getElementById('c-editor').value = data.c_src || '';
   document.getElementById('editor').value = data.src || '';
+  initTerminalConsole();
   setFocusMode('c');
 }
 init();

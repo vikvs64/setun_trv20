@@ -181,6 +181,14 @@ class Trv20Cpu:
         elif op == -5:  self._set_reg(rd, imm10 * 59049)
         elif op == -4:  self._set_reg(rd, self.pc + 1); next_pc = self.pc + imm10
         elif op == -3:  self._set_reg(rd, self.pc + 1); next_pc = self.regs[rs1] + imm10
+        elif op == -2:
+            self.active_blocks = ["mmio", "decoder", "alu"]
+            baddr = ((self.regs[rs1] + imm10) << 2) & 0xFFFFFFFF
+            self._set_reg(rd, self.mmio.read(baddr, self.mem.get))
+        elif op == -1:
+            self.active_blocks = ["mmio", "decoder"]
+            baddr = ((self.regs[rs1] + imm10) << 2) & 0xFFFFFFFF
+            self.mmio.write(baddr, self.regs[rd], self._write_word)
         elif op == 1:
             off7, f_b = trits_to_int(tr20[3:10]), trits_to_int(tr20[0:3])
             if (self.regs[rs1] == self.regs[rd] if f_b == 0 else self.regs[rs1] != self.regs[rd]): next_pc = self.pc + off7

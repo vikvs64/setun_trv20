@@ -63,7 +63,9 @@ class CodeGen(c_ast.NodeVisitor):
 
     def _eval_const(self, node) -> int:
         if isinstance(node, c_ast.Constant):
-            return ord(node.value[1]) if node.value.startswith("'") else int(node.value, 0)
+            if node.value.startswith("'"):
+                return ord(node.value[1:-1].encode("utf-8").decode("unicode_escape"))
+            return int(node.value, 0)
         if isinstance(node, c_ast.UnaryOp) and node.op == "-": return -self._eval_const(node.expr)
         return 0
 
@@ -215,8 +217,6 @@ class CodeGen(c_ast.NodeVisitor):
                 self.emit(f"{ {'+=':'ADD','-=':'SUB','*=':'MUL'}[node.op] } {rhs}, {cur}, {rhs}"); self.free_temp()
             self.emit(f"STW {rhs}, 0({a})"); self.emit(f"ADDI {a}, {rhs}, 0"); self.free_temp(); return a
         if isinstance(node, c_ast.BinaryOp):
-            if node.op == "*" and isinstance(node.right, c_ast.Constant) and self._eval_const(node.right) == 3:
-                r1 = self.eval_expr(node.left); self.emit(f"MUL3 {r1}, {r1}, zero"); return r1
             r1 = self.eval_expr(node.left); r2 = self.eval_expr(node.right)
             if node.op in ("+", "-", "*"): self.emit(f"{ {'+':'ADD','-':'SUB','*':'MUL'}[node.op] } {r1}, {r1}, {r2}")
             elif node.op in ("<<", ">>"): self.emit(f"{'SHL' if node.op == '<<' else 'SHR'} {r1}, {r1}, {r2}")
