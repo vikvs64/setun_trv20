@@ -1,27 +1,61 @@
 #!/usr/bin/env python3
-import sys, argparse, subprocess
+import sys, os, argparse, subprocess
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 from pycparser import c_parser
 from sw.toolchain.cc.codegen import CodeGen
 from sw.toolchain.asm.assembler import assemble
+from sw.toolchain.ld.objasm import assemble_object
+from sw.toolchain.ld.objfmt import save_object, pack_trv, export_intel_hex
+from sw.toolchain.ld.linker import link_objects
 from sw.toolchain.emu.cpu import Trv20Cpu
 from sw.toolchain.emu.mmio import MmioController
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("source"); ap.add_argument("-S", "--asm-only", action="store_true"); ap.add_argument("-o", "--output"); ap.add_argument("--run", action="store_true"); ap.add_argument("--input", default="")
-    args = ap.parse_args()
-    c_code = subprocess.run(["gcc", "-E", "-P", "-nostdinc", f"-I{ROOT/'sw'/'include'}", args.source], capture_output=True, text=True, check=True).stdout
-    asm_text = CodeGen().compile_ast(c_parser.CParser().parse(c_code, filename=args.source))
-    if args.asm_only:
-        out_p = args.output or str(Path(args.source).with_suffix(".s"))
-        Path(out_p).write_text(asm_text, encoding="utf-8"); print(f"✔ ASM: {out_p}"); return
-    mem, _, err = assemble(asm_text.splitlines())
-    if err: print(asm_text); sys.exit(f"❌ ASM error: {err}")
-    if args.run:
-        cpu = Trv20Cpu(mem_init=mem, mmio=MmioController(rx_seed=args.input, interactive=False)); steps = 0
-        while not cpu.halted and steps < 2000000: cpu.step(); steps += 1
-        print(f"\n✔ C-программа выполнена за {steps} шагов (a0/t1={cpu.regs[1]}, LEDs=0b{cpu.mmio.leds:05b})")
-if __name__ == "__main__": main()
+ap = argparse.ArgumentParser(description="TRV20 C99 Compiler")
+ap.add_argument("src", help="Входной .c файл")
+ap.add_argument("-o", "--output", default="", help="Выходной файл (.o, .s, .trv или .hex)")
+ap.add_argument("-c", action="store_true", help="Скомпилировать в объектный модуль .o без линковки")
+ap.add_argument("-S", action="store_true", help="Выдать только ассемблер .s")
+ap.add_argument("--trv", action="store_true", help="Слинковать с sysroot (crt0.o + libtrv20.a) в .trv")
+ap.add_argument("--ihex", action="store_true", help="Сохранить в формате Intel HEX")
+ap.add_argument("--run", action="store_true", help="Запустить на эмуляторе")
+ap.add_argument("--input", default="", help="Входные данные для UART RX")
+args = ap.parse_args()
+
+inc_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../include"))
+cpp_out = subprocess.check_output(["gcc", "-E", "-P", "-std=c99", f"-I{inc_dir}", args.src], text=True)
+ast = c_parser.CParser().parse(cpp_out, filename=args.src)
+asm_txt = CodeGen().compile_ast(ast, emit_startup=not (args.c or args.trv))
+
+if args.c:
+    out = args.output or str(Path(args.src).with_suffix(".o"))
+    save_object(out, assemble_object(asm_txt.splitlines(), source_name=Path(args.src).name))
+    print(f"✔ Объектный модуль: {out}"); sys.exit(0)
+if args.S:
+    out = args.output or str(Path(args.src).with_suffix(".s"))
+    Path(out).write_text(asm_txt, encoding="utf-8"); print(f"✔ ASM: {out}"); sys.exit(0)
+
+if args.trv:
+    sysroot = Path(__file__).resolve().parent.parent / "sysroot/lib"
+    tmp_o = Path("/tmp") / (Path(args.src).stem + "_main.o")
+    save_object(tmp_o, assemble_object(asm_txt.splitlines(), source_name=Path(args.src).name))
+    inputs = [str(sysroot / "crt0.o"), str(tmp_o)]
+    if (sysroot / "libtrv20.a").exists(): inputs.append(str(sysroot / "libtrv20.a"))
+    res = link_objects(inputs)
+    tmp_o.unlink(missing_ok=True)
+    mem = {i: w for i, w in enumerate(res["text"] + res["data"])}
+    out = args.output or str(Path(args.src).with_suffix(".trv"))
+    if args.ihex: Path(out).write_text(export_intel_hex(mem), encoding="utf-8")
+    else: Path(out).write_bytes(pack_trv(res["text"], res["data"], entry_pc=res["entry_pc"]))
+    print(f"✔ Слинковано: {out}")
+else:
+    mem, _, err = assemble(asm_txt.splitlines())
+    if err: sys.exit(err)
+    if args.output:
+        if args.ihex: Path(args.output).write_text(export_intel_hex(mem), encoding="utf-8")
+        else: Path(args.output).write_text("\n".join(f"{mem.get(i, 0):08X}" for i in range(max(mem) + 1)) + "\n")
+
+if args.run:
+    cpu = Trv20Cpu(mem_init=mem, mmio=MmioController(rx_seed=args.input, interactive=False)); steps = 0
+    while not cpu.halted and steps < 2000000: cpu.step(); steps += 1
+    print(f"\n✔ Выполнено за {steps} шагов (a0/t1={cpu.regs[1]}, LEDs=0b{cpu.mmio.leds:05b})")

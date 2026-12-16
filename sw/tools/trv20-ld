@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+import sys, os, argparse
+from pathlib import Path
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
+from sw.toolchain.ld.linker import link_objects
+from sw.toolchain.ld.objfmt import pack_trv, export_intel_hex
+
+ap = argparse.ArgumentParser(description="TRV20 Linker (.o/.a -> .trv / .hex)")
+ap.add_argument("inputs", nargs="+", help="Входные .o и .a файлы")
+ap.add_argument("-o", "--output", default="a.trv", help="Выходной .trv файл")
+ap.add_argument("--ihex", default="", help="Дополнительно сохранить Intel HEX (.hex)")
+ap.add_argument("-e", "--entry", default="_start", help="Точка входа (по умолчанию _start)")
+args = ap.parse_args()
+
+res = link_objects(args.inputs, entry_symbol=args.entry)
+blob = pack_trv(res["text"], res["data"], entry_pc=res["entry_pc"])
+Path(args.output).write_bytes(blob)
+if args.ihex:
+    mem = {i: w for i, w in enumerate(res["text"] + res["data"])}
+    Path(args.ihex).write_text(export_intel_hex(mem), encoding="utf-8")
+print(f"✔ Слинковано {args.output} ({len(blob)} байт, entry=0x{res['entry_pc']:04X}, symbols={len(res['symbols'])})")

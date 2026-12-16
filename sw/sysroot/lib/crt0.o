@@ -1,0 +1,24 @@
+{
+  "format": "trv20-obj-v1",
+  "source": "crt0.s",
+  "text": [
+    2881325545,
+    3182393721,
+    4051270009
+  ],
+  "data": [],
+  "exports": {
+    "_start": {
+      "section": ".text",
+      "offset": 0
+    }
+  },
+  "relocs": [
+    {
+      "section": ".text",
+      "offset": 1,
+      "type": "JAL_REL10",
+      "symbol": "main"
+    }
+  ]
+}

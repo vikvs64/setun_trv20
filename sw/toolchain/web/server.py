@@ -1,7 +1,17 @@
 import glob, json, os, subprocess, webbrowser
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from pycparser import c_parser
+import base64
+import base64
 from ..cc.codegen import CodeGen
+from ..ld.objasm import assemble_object
+from ..ld.linker import link_objects
+from ..ld.objfmt import unpack_trv, parse_intel_hex, save_object
+from ..emu.cpu import Trv20Cpu
+from ..emu.mmio import MmioController
+from ..ld.objasm import assemble_object
+from ..ld.linker import link_objects
+from ..ld.objfmt import unpack_trv, parse_intel_hex
 from ..asm.assembler import assemble
 from ..asm.disassembler import disasm_word
 from ..sdb.sim_target import SimTarget

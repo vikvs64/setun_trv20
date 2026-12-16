@@ -271,3 +271,5 @@ async function init() {
   setFocusMode('c');
 }
 init();
+
+async function openBinFile(inp) { const f = inp.files[0]; if (!f) return; const buf = await f.arrayBuffer(); const b64 = btoa(String.fromCharCode(...new Uint8Array(buf))); const res = await fetch("/api/load_bin", { method: "POST", body: JSON.stringify({ name: f.name, data_b64: b64 }) }); render(await res.json()); inp.value = ""; }

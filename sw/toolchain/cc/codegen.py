@@ -37,8 +37,9 @@ class CodeGen(c_ast.NodeVisitor):
             self.emit(f"LUI {rd}, {(val - lo) // 59049}")
             if lo != 0: self.emit(f"ADDI {rd}, {rd}, {lo}")
 
-    def compile_ast(self, ast: c_ast.FileAST) -> str:
-        self.asm.extend(["; trv20-cc output", ".text", "    ADDI sp, zero, 4000", "    JAL ra, main", "    ECALL", ""])
+    def compile_ast(self, ast: c_ast.FileAST, emit_startup: bool = True) -> str:
+        self.asm.extend(["; trv20-cc output", ".text"])
+        if emit_startup: self.asm.extend(["    ADDI sp, zero, 4000", "    JAL ra, main", "    ECALL", ""])
         for ext in ast.ext:
             if isinstance(ext, c_ast.Decl) and not isinstance(ext.type, c_ast.FuncDecl): self._decl_global(ext)
             elif isinstance(ext, c_ast.FuncDef): self.visit(ext)
@@ -235,11 +236,22 @@ class CodeGen(c_ast.NodeVisitor):
                 if isinstance(args[1], c_ast.Constant): self.emit(f"{'SHLI' if fn=='__trit_shl' else 'SHRI'} {r1}, {r1}, {self._eval_const(args[1])}"); return r1
                 r2 = self.eval_expr(args[1]); self.emit(f"{'SHL' if fn=='__trit_shl' else 'SHR'} {r1}, {r1}, {r2}"); self.free_temp(); return r1
             if fn == "__trv20_outw": ra = self.eval_expr(args[0]); rv = self.eval_expr(args[1]); self.emit(f"OUTW {rv}, 0({ra})"); self.free_temp(); return ra
+            if fn == "__trv20_ecall": self.emit("ECALL"); return "zero"
             if fn == "__trv20_inw": ra = self.eval_expr(args[0]); self.emit(f"INW {ra}, 0({ra})"); return ra
             if fn == "__trv20_halt": self.emit("ECALL"); return self.alloc_temp()
             saved = TEMP_REGS[:self.temp_sp]
             for sr in saved: self.emit(f"C.PUSH {sr}")
-            avs = [self.eval_expr(a) for a in args]
+            avs = []
+            for a in args:
+                has_call = any(isinstance(x, c_ast.FuncCall) for _, x in c_ast.NodeVisitor().visit(a) or []) if False else ("FuncCall" in repr(a))
+                if avs and has_call:
+                    self.emit(f"ADDI sp, sp, -{len(avs)}")
+                    for idx_p, prev in enumerate(avs): self.emit(f"STW {prev}, {idx_p}(sp)")
+                v = self.eval_expr(a)
+                if avs and has_call:
+                    for idx_p, prev in enumerate(avs): self.emit(f"LDW {prev}, {idx_p}(sp)")
+                    self.emit(f"ADDI sp, sp, {len(avs)}")
+                avs.append(v)
             for i, av in enumerate(avs):
                 if i < len(ARG_REGS): self.emit(f"ADDI {ARG_REGS[i]}, {av}, 0")
             for _ in avs: self.free_temp()

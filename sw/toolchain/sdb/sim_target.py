@@ -104,3 +104,10 @@ class SimTarget(SdbTarget):
                           for a in range(max_addr)],
             "regs": regs_list
         }
+
+    def load_binary(self, mem: dict[int, int], entry_pc: int = 0, label: str = "binary.trv") -> dict:
+        self.cpu = Trv20Cpu(mem_init=mem, mmio=MmioController(interactive=False))
+        self.cpu.pc = entry_pc
+        self.listing = [{"line": i + 1, "addr": a, "slot": 0, "prefix": f"[{a:04d}.0] 0x{mem[a]:08X}", "text": f"    .word 0x{mem[a]:08X}", "error": False, "c_line": None} for i, a in enumerate(sorted(mem.keys()))]
+        self.c_source, self.c_lines, self.stop_reason = f"// Loaded executable: {label}\n", [], "loaded"
+        return {"ok": True, "errors": [], "listing": self.listing, "c_lines": []}
