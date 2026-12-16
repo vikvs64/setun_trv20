@@ -73,15 +73,21 @@ setun_trv20/
 │   ├── rtl/                        # Обвязка на SystemVerilog
 │   └── vivado/                     # Block Design и ограничения (.xdc) для PZ-A7100-KFB
 ├── scripts/                        # Tcl-скрипты сборки Vivado, генерации битстрима и JTAG-тестов
-├── sw/                             # Программный SDK, отладчик и прошивки
+├── sw/                             # Программный SDK, компилятор C99, отладчик и прошивки
+│   ├── include/                    # Системные заголовки C (trv20.h, stdio.h, stdlib.h, string.h, trv20_uart.h, trv20_gpio.h)
+│   ├── lib/                        # Исходный код рантайма и стандартной библиотеки (crt0.s, stdio.c, stdlib.c, string.c, uart.c, gpio.c)
+│   ├── sysroot/lib/                # Собранные crt0.o и статическая библиотека libtrv20.a
 │   ├── toolchain/                  # Единый Python-пакет тулчейна:
 │   │   ├── core/                   # Троичный кодек, литералы 0t[t|x|d|o][u], таблицы ISA и ABI
-│   │   ├── asm/                    # Ассемблер (Setun-10, TRV20-C, TRV20-Full, VLIW '||'), дизассемблер, линкер
-│   │   ├── emu/                    # Программный эмулятор CPU и троичного MMIO-моста
+│   │   ├── asm/                    # Ассемблер (Setun-10, TRV20-C, TRV20-Full, VLIW '||') и дизассемблер
+│   │   ├── cc/                     # Компилятор C99 (trv20-cc) с генерацией TRV20 ASM/OBJ
+│   │   ├── ld/                     # Объектный ассемблер (.o), архиватор (.a), компоновщик (.trv) и экспорт Intel HEX (.hex)
+│   │   ├── emu/                    # Программный эмулятор CPU и троичного MMIO-моста (UART, 3-цветные LED)
 │   │   ├── sdb/                    # Движок отладчика Setun Debugger (SimTarget / FpgaUartTarget)
-│   │   └── web/                    # Веб-сервер и SPA-интерфейс отладчика/эмулятора
-│   ├── tools/                      # CLI-утилиты: trv20-as, trv20-emu, sdb, run_ide.sh
-│   └── firmware/                   # Прошивки и тесты (monitor.asm, setun_sqrt_fp.asm, test1.asm)
+│   │   └── web/                    # Веб-сервер и SPA-интерфейс IDE/отладчика с единой консолью ввода-вывода
+│   ├── tools/                      # CLI-утилиты: trv20-cc, trv20-ar, trv20-ld, trv20-as, trv20-emu, sdb, run_ide.sh
+│   ├── tests/c/                    # Набор интеграционных тестов C99 (рекурсия, массивы, UART, LED, printf/stdlib)
+│   └── firmware/                   # Прошивки и тесты (monitor.asm, setun_sqrt_fp.asm, hello_c.c)
 └── sandbox/                        # Изолированная песочница сборки (игнорируется Git)
 ```
 
@@ -91,6 +97,10 @@ setun_trv20/
 
 ![Архитектура отладчика sdb](./docs/sdb_struct.svg)
 
+![Конвейер сборки C99 и библиотек TRV20](./docs/trv20_toolchain_flow.svg)
+
+![Карта памяти и MMIO TRV20](./docs/trv20_memory_map.svg)
+
 ```bash
 # 1. Трансляция ассемблерного файла и генерация классического листинга
 ./sw/tools/trv20-as sw/firmware/setun_sqrt_fp.asm
@@ -98,7 +108,16 @@ setun_trv20/
 # 2. Консольный отладчик Setun Debugger (sdb) с поддержкой меток и плавающей точки
 ./sw/tools/sdb sw/firmware/setun_sqrt_fp.asm
 
-# 3. Интерактивная Web-IDE (редактор, листинг, дизассемблер, 27 регистров, память, точки останова)
+# 3. Компиляция программы на C99 с линковкой crt0.o + libtrv20.a в исполняемый .trv и Intel HEX
+./sw/tools/trv20-cc --trv sw/tests/c/14_stdio_stdlib.c -o /tmp/app.trv
+./sw/tools/trv20-cc --trv --ihex sw/tests/c/14_stdio_stdlib.c -o /tmp/app.hex
+./sw/tools/trv20-emu /tmp/app.trv
+
+# 4. Раздельная компиляция модулей в .o и упаковка в библиотеку .a
+./sw/tools/trv20-cc -c sw/lib/uart.c -o /tmp/uart.o
+./sw/tools/trv20-ar rcs /tmp/libcustom.a /tmp/uart.o
+
+# 5. Интерактивная Web-IDE (C/ASM отладчик, единая консоль UART, 3-цветные LED '-', '0', '+', загрузка .trv/.hex)
 ./sw/tools/run_ide.sh
 ```
 
@@ -123,4 +142,9 @@ make run-hw-test      # Прошивка платы по USB-JTAG и запус�
 * [x] **v0.1 – v0.2:** Базовое HLS-ядро `TRV20-Base`, синтез под **Artix-7 100T (PZ-A7100-KFB)** и запуск кода «Сетуни» на реальной плате.
 * [x] **v0.3-alpha:** Модульный SDK (`sw/toolchain/`), трёхуровневая ISA (`Setun-10`, `TRV20-C`, `TRV20-Full`, `VLIW ||`), отладчик **`sdb`** и Web-IDE.
 * [x] **v0.3-hw:** Перестройка аппаратного ядра HLS под новую архитектуру (**`CPU` + `CDU` + `MCU`**) и подключение отладчика `sdb` к реальной плате по UART.
-* [ ] **v0.4:** Подключение внешней **`DDR3`**, кэша **`Cache`**, сопроцессора **`FPU`** и профиля **`TRV20-Unix`** (привилегии `M/S/U`, страничный MMU, компилятор C и портирование Linux).
+* [x] **v0.4:** Компилятор C99 (**`trv20-cc`**), объектный формат `.o`/`.a`, компоновщик (**`trv20-ld`**) с гибридным выводом **`.trv` + Intel HEX**, начальные C-библиотеки **`libtrv20.a`** (`stdio.h`, `stdlib.h`, `string.h`, `printf` с форматом `%t`) и интерактивная Web-IDE.
+* [ ] **v0.5:** Реализация полноценной системы команд в HDL-ядре и прогон тестов на «железе» (**PZ-A7100-KFB**).
+* [ ] **v0.6:** Подключение внешней **`DDR3`**, контроллер прерываний и начальная периферия.
+* [ ] **v0.7:** Кэш **`Cache`**, страничный **`MMU`** и сопроцессор **`FPU`**.
+* [ ] **v0.8:** Профиль **`TRV20-Unix`** (привилегии `M/S/U`, ОС) и **`framebuffer`**.
+* [ ] **v0.9:** Контроллер **`SD-card`**, **`Ethernet`** и сетевой стек **`TCP/IP`**.

@@ -1,6 +1,6 @@
 #include <stdlib.h>
 
-static int heap_ptr = 2000;
+static int heap_ptr = 2500;
 
 int abs(int x) { return (x < 0) ? -x : x; }
 

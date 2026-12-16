@@ -14,7 +14,8 @@ int main(void) {
 
     printf("=== Standard C Library Test ===\n");
     printf("Arch: %s (len=%d)\n", msg, strlen(msg));
-    printf("arr[0]=%d, abs=%d\n", arr[0], abs(arr[0]));
+    int a0_abs = abs(arr[0]);
+    printf("arr[0]=%d, abs=%d\n", arr[0], a0_abs);
     printf("tryte(61)=%t, tryte(121)=%t\n", arr[1], arr[2]);
     printf("Hex: 0x%x, Char: '%c'\n", 255, 'T');
 

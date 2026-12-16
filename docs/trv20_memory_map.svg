@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 435" width="900" height="435">
+<rect width="900" height="435" rx="12" fill="#0b1120"/>
+<text x="450" y="34" fill="#f8fafc" font-family="sans-serif" font-size="18" font-weight="bold" text-anchor="middle">Карта памяти, стека/кучи и MMIO-контейнеров TRV20</text>
+<rect x="40" y="70" width="380" height="52" rx="6" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+<text x="52" y="90" fill="#f8fafc" font-family="monospace" font-size="12" font-weight="bold">0x0000 .. .text</text>
+<text x="52" y="108" fill="#94a3b8" font-family="sans-serif" font-size="11">Машинный код (crt0 + main + libtrv20.a)</text>
+<rect x="40" y="128" width="380" height="48" rx="6" fill="#1e293b" stroke="#818cf8" stroke-width="2"/>
+<text x="52" y="148" fill="#f8fafc" font-family="monospace" font-size="12" font-weight="bold">.text .. .data</text>
+<text x="52" y="166" fill="#94a3b8" font-family="sans-serif" font-size="11">Строковые литералы и глобальные данные</text>
+<rect x="40" y="182" width="380" height="52" rx="6" fill="#1e293b" stroke="#34d399" stroke-width="2"/>
+<text x="52" y="202" fill="#f8fafc" font-family="monospace" font-size="12" font-weight="bold">2500 .. 3500 (Heap)</text>
+<text x="52" y="220" fill="#94a3b8" font-family="sans-serif" font-size="11">Динамическая куча malloc() (растет вверх)</text>
+<rect x="40" y="240" width="380" height="52" rx="6" fill="#1e293b" stroke="#f59e0b" stroke-width="2"/>
+<text x="52" y="260" fill="#f8fafc" font-family="monospace" font-size="12" font-weight="bold">4000 (Stack sp=t7)</text>
+<text x="52" y="278" fill="#94a3b8" font-family="sans-serif" font-size="11">Программный стек вызовов и C.PUSH/POP</text>
+<rect x="40" y="304" width="380" height="48" rx="6" fill="#0f172a" stroke="#ef4444" stroke-width="2"/>
+<text x="52" y="324" fill="#f8fafc" font-family="monospace" font-size="12" font-weight="bold">Word 0x00004000 (Byte 0x00010000)</text>
+<text x="52" y="342" fill="#94a3b8" font-family="sans-serif" font-size="11">GPIO LED1..LED5: 1 трайт (- синий, 0 выкл, + красный)</text>
+<rect x="40" y="358" width="380" height="52" rx="6" fill="#0f172a" stroke="#06b6d4" stroke-width="2"/>
+<text x="52" y="378" fill="#f8fafc" font-family="monospace" font-size="12" font-weight="bold">Word 0x01018000..02 (Byte 0x04060000..08)</text>
+<text x="52" y="396" fill="#94a3b8" font-family="sans-serif" font-size="11">UARTLite: RX_FIFO (+0), TX_FIFO (+1), STAT (+2)</text>
+<rect x="470" y="75" width="390" height="145" rx="8" fill="#1e293b" stroke="#a78bfa" stroke-width="2"/>
+<text x="665" y="101" fill="#f8fafc" font-family="sans-serif" font-size="14" font-weight="bold" text-anchor="middle">Мост памяти MCU (LDW / STW)</text>
+<text x="486" y="131" fill="#cbd5e1" font-family="monospace" font-size="11">20 тритов слова = 4 трайта x 5 тритов &#8594; 32 бита</text>
+<text x="486" y="159" fill="#cbd5e1" font-family="monospace" font-size="11">Диапазон трайта: 0..242 (-121..+121)</text>
+<text x="486" y="187" fill="#cbd5e1" font-family="monospace" font-size="11">Спецтеги 243..255: NULL, +-INF, NaN, PTR (0 DSP)</text>
+<rect x="470" y="245" width="390" height="145" rx="8" fill="#1e293b" stroke="#10b981" stroke-width="2"/>
+<text x="665" y="271" fill="#f8fafc" font-family="sans-serif" font-size="14" font-weight="bold" text-anchor="middle">Мост периферии MCU (INW / OUTW)</text>
+<text x="486" y="301" fill="#cbd5e1" font-family="monospace" font-size="11">Контейнер: 3 x 6 тритов (18 т.) + 2 трита статуса</text>
+<text x="486" y="329" fill="#cbd5e1" font-family="monospace" font-size="11">Прямой обмен с AXI4-Lite без перепаковки трайтов</text>
+<text x="486" y="357" fill="#cbd5e1" font-family="monospace" font-size="11">Сдвиг адреса: byte_addr = (word_addr &lt;&lt; 2)</text>
+</svg>

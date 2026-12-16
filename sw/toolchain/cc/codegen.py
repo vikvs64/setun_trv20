@@ -241,17 +241,7 @@ class CodeGen(c_ast.NodeVisitor):
             if fn == "__trv20_halt": self.emit("ECALL"); return self.alloc_temp()
             saved = TEMP_REGS[:self.temp_sp]
             for sr in saved: self.emit(f"C.PUSH {sr}")
-            avs = []
-            for a in args:
-                has_call = any(isinstance(x, c_ast.FuncCall) for _, x in c_ast.NodeVisitor().visit(a) or []) if False else ("FuncCall" in repr(a))
-                if avs and has_call:
-                    self.emit(f"ADDI sp, sp, -{len(avs)}")
-                    for idx_p, prev in enumerate(avs): self.emit(f"STW {prev}, {idx_p}(sp)")
-                v = self.eval_expr(a)
-                if avs and has_call:
-                    for idx_p, prev in enumerate(avs): self.emit(f"LDW {prev}, {idx_p}(sp)")
-                    self.emit(f"ADDI sp, sp, {len(avs)}")
-                avs.append(v)
+            avs = [self.eval_expr(a) for a in args]
             for i, av in enumerate(avs):
                 if i < len(ARG_REGS): self.emit(f"ADDI {ARG_REGS[i]}, {av}, 0")
             for _ in avs: self.free_temp()

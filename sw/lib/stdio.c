@@ -39,7 +39,7 @@ static int _vformat(char *dst, const char *fmt, int *args) {
         if (fmt[i] != '%') { _emit(dst, out_n, fmt[i]); out_n++; i++; continue; }
         i++; char sp = fmt[i]; if (sp == 0) break; i++;
         if (sp == '%') { _emit(dst, out_n, '%'); out_n++; continue; }
-        int val = (ai < 4) ? args[ai] : 0; ai++;
+        int val = (ai < 3) ? args[ai] : 0; ai++;
         if (sp == 'c') { _emit(dst, out_n, val); out_n++; }
         else if (sp == 's') {
             const char *s = (val != 0) ? (const char *)val : "(null)";
@@ -56,11 +56,11 @@ static int _vformat(char *dst, const char *fmt, int *args) {
     return out_n;
 }
 
-int printf(const char *fmt, int a1, int a2, int a3, int a4) {
-    int a[4]; a[0] = a1; a[1] = a2; a[2] = a3; a[3] = a4;
+int printf(const char *fmt, int a1, int a2, int a3) {
+    int a[3]; a[0] = a1; a[1] = a2; a[2] = a3;
     return _vformat(0, fmt, a);
 }
-int sprintf(char *dst, const char *fmt, int a1, int a2, int a3, int a4) {
-    int a[4]; a[0] = a1; a[1] = a2; a[2] = a3; a[3] = a4;
+int sprintf(char *dst, const char *fmt, int a1, int a2, int a3) {
+    int a[3]; a[0] = a1; a[1] = a2; a[2] = a3;
     return _vformat(dst, fmt, a);
 }
