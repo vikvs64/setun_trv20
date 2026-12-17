@@ -147,3 +147,6 @@ def run_server():
     print(f"=== TRV20 Web IDE (C99 + ASM + Hardware) запущена: http://localhost:{PORT} ===")
     webbrowser.open(f"http://localhost:{PORT}")
     srv.serve_forever()
+
+if __name__ == "__main__":
+    run_server()

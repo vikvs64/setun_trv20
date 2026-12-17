@@ -101,6 +101,8 @@ setun_trv20/
 
 ![Карта памяти и MMIO TRV20](./docs/trv20_memory_map.svg)
 
+![Троичная арифметика и логика TRV20](./docs/MathAndLogic.svg)
+
 ```bash
 # 1. Трансляция ассемблерного файла и генерация классического листинга
 ./sw/tools/trv20-as sw/firmware/setun_sqrt_fp.asm

@@ -2,6 +2,7 @@
 `default_nettype none
 
 module trv20_cpu (
+    (* X_INTERFACE_PARAMETER = "ASSOCIATED_BUSIF s_axi_dbg, ASSOCIATED_RESET ap_rst_n" *)
     input  wire        ap_clk,
     input  wire        ap_rst_n,
     input  wire [6:0]  s_axi_dbg_AWADDR,  input  wire s_axi_dbg_AWVALID, output reg  s_axi_dbg_AWREADY,

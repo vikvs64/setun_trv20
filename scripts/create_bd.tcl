@@ -22,13 +22,13 @@ create_bd_cell -type ip -vlnv xilinx.com:ip:proc_sys_reset:5.0 rst_clk_wiz_0_100
 # 2. Основные модули SoC: Verilog CDU + Verilog T-Bus-20 Adapter (6 BRAM) + HLS CPU
 create_bd_cell -type module -reference trv20_cdu trv20_cdu_0
 create_bd_cell -type module -reference trv20_tbus_adapter trv20_tbus_adapter_0
-create_bd_cell -type ip -vlnv xilinx.com:hls:trv20_cpu_hls:1.0 trv20_cpu_hls_0
+create_bd_cell -type module -reference trv20_cpu trv20_cpu_0
 
 # 3. Прямая 20-тритная шина T-Bus-20: CPU <-> T-Bus-20 Adapter
 foreach sig {tbus_out tbus_in tbus_err tbus_as tbus_we tbus_valid tbus_ready} {
-    connect_bd_net [get_bd_pins trv20_cpu_hls_0/$sig] [get_bd_pins trv20_tbus_adapter_0/$sig]
+    connect_bd_net [get_bd_pins trv20_cpu_0/$sig] [get_bd_pins trv20_tbus_adapter_0/$sig]
 }
-connect_bd_intf_net [get_bd_intf_pins trv20_cdu_0/m_cpu] [get_bd_intf_pins trv20_cpu_hls_0/s_axi_s_axi_dbg]
+connect_bd_intf_net [get_bd_intf_pins trv20_cdu_0/m_cpu] [get_bd_intf_pins trv20_cpu_0/s_axi_dbg]
 
 # 4. Канал отладчика USB-UART (V18/V19)
 create_bd_cell -type module -reference uart_axis_bridge uart_cdu_bridge_0
@@ -75,13 +75,13 @@ set sys_clk [get_bd_pins clk_wiz_0/clk_out1]
 set periph_rst [get_bd_pins rst_clk_wiz_0_100M/peripheral_aresetn]
 set ic_rst [get_bd_pins rst_clk_wiz_0_100M/interconnect_aresetn]
 
-foreach pin {rst_clk_wiz_0_100M/slowest_sync_clk trv20_cpu_hls_0/ap_clk trv20_cdu_0/clk trv20_tbus_adapter_0/clk uart_cdu_bridge_0/clk jtag_axi_0/aclk smartconnect_0/aclk axi_bram_ctrl_0/s_axi_aclk axi_uartlite_0/s_axi_aclk axi_gpio_0/s_axi_aclk} {
+foreach pin {rst_clk_wiz_0_100M/slowest_sync_clk trv20_cpu_0/ap_clk trv20_cdu_0/clk trv20_tbus_adapter_0/clk uart_cdu_bridge_0/clk jtag_axi_0/aclk smartconnect_0/aclk axi_bram_ctrl_0/s_axi_aclk axi_uartlite_0/s_axi_aclk axi_gpio_0/s_axi_aclk} {
     connect_bd_net $sys_clk [get_bd_pins $pin]
 }
 foreach pin {trv20_cdu_0/rst_sys_n trv20_tbus_adapter_0/rst_n uart_cdu_bridge_0/rst_n jtag_axi_0/aresetn axi_bram_ctrl_0/s_axi_aresetn axi_uartlite_0/s_axi_aresetn axi_gpio_0/s_axi_aresetn} {
     connect_bd_net $periph_rst [get_bd_pins $pin]
 }
-connect_bd_net [get_bd_pins trv20_cdu_0/rst_cpu_n] [get_bd_pins trv20_cpu_hls_0/ap_rst_n]
+connect_bd_net [get_bd_pins trv20_cdu_0/rst_cpu_n] [get_bd_pins trv20_cpu_0/ap_rst_n]
 connect_bd_net $ic_rst [get_bd_pins smartconnect_0/aresetn]
 
 # 7. Соединения SmartConnect и карта адресов (BRAM = 0x79790000 / 0x00000000, Perif = 0x01000000)
@@ -93,5 +93,13 @@ connect_bd_intf_net [get_bd_intf_pins smartconnect_0/M01_AXI] [get_bd_intf_pins 
 connect_bd_intf_net [get_bd_intf_pins smartconnect_0/M02_AXI] [get_bd_intf_pins axi_gpio_0/S_AXI]
 
 assign_bd_address
+foreach space {/trv20_tbus_adapter_0/m_axi /trv20_cdu_0/m_axi_mem /jtag_axi_0/Data} {
+    set_property offset 0x00000000 [get_bd_addr_segs "$space/SEG_axi_bram_ctrl_0_Mem0"]
+    set_property range  64K        [get_bd_addr_segs "$space/SEG_axi_bram_ctrl_0_Mem0"]
+    set_property offset 0x00010000 [get_bd_addr_segs "$space/SEG_axi_gpio_0_Reg"]
+    set_property range  4K         [get_bd_addr_segs "$space/SEG_axi_gpio_0_Reg"]
+    set_property offset 0x04060000 [get_bd_addr_segs "$space/SEG_axi_uartlite_0_Reg"]
+    set_property range  4K         [get_bd_addr_segs "$space/SEG_axi_uartlite_0_Reg"]
+}
 validate_bd_design
 save_bd_design

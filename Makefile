@@ -37,7 +37,7 @@ HLS_RUN = $(shell if command -v vitis-run >/dev/null 2>&1; then echo "vitis-run 
 HLS_GUI = $(shell if command -v vitis >/dev/null 2>&1; then echo "vitis -w . &"; else echo "vitis_hls -p trv20_hls_prj &"; fi)
 .PHONY: all env hls-proj hls-gui hls-csim hls vivado save-bd clean
 
-all: hls vivado
+all: vivado
 
 # 1. Активация окружения Xilinx (вызывать: make env VER=2022.2)
 env:
@@ -99,3 +99,6 @@ run-hw-test:
 # 8. Полная очистка песочницы и логов перед коммитом
 clean:
 	rm -rf sandbox/hls_proj/* sandbox/vivado_proj/* *.log *.jou
+
+web:
+	python3 -m sw.toolchain.web.server
