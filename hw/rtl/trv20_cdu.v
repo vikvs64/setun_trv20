@@ -2,156 +2,144 @@
 `default_nettype none
 
 module trv20_cdu #(
-    parameter [31:0] CPU_VER     = 32'h0001_0000,
-    parameter [31:0] ISA_CAPS    = 32'h0000_0007,
-    parameter [31:0] MEM_BRAM_KB = 32'd64,
-    parameter [31:0] MEM_DDR_MB  = 32'd0,
-    parameter [31:0] CACHE_INFO  = 32'd0,
-    parameter [31:0] PERIPH_MASK = 32'h0000_0003,
-    parameter [31:0] SYS_CLK_MHZ = 32'd100
+    parameter [31:0] CPU_VER = 32'h0001_0000, parameter [31:0] ISA_CAPS = 32'h0000_0007,
+    parameter [31:0] MEM_BRAM_KB = 32'd64,    parameter [31:0] SYS_CLK_MHZ = 32'd100
 ) (
-    input  wire        clk,
-    input  wire        rst_sys_n,
-    output wire        rst_cpu_n,
-    output wire        heartbeat_led,
-    // UART AXIS Bridge
-    input  wire [7:0]  s_axis_rx_tdata,
-    input  wire        s_axis_rx_tvalid,
-    output wire        s_axis_rx_tready,
-    output reg  [7:0]  m_axis_tx_tdata,
-    output reg         m_axis_tx_tvalid,
-    input  wire        m_axis_tx_tready,
-    // AXI4-Lite Master -> SmartConnect (Память и периферия)
-    output reg  [31:0] m_axi_mem_awaddr, output reg m_axi_mem_awvalid, input wire m_axi_mem_awready,
-    output reg  [31:0] m_axi_mem_wdata,  output wire [3:0] m_axi_mem_wstrb, output reg m_axi_mem_wvalid, input wire m_axi_mem_wready,
-    input  wire [1:0]  m_axi_mem_bresp,  input wire m_axi_mem_bvalid, output reg m_axi_mem_bready,
-    output reg  [31:0] m_axi_mem_araddr, output reg m_axi_mem_arvalid, input wire m_axi_mem_arready,
-    input  wire [31:0] m_axi_mem_rdata,  input wire [1:0] m_axi_mem_rresp, input wire m_axi_mem_rvalid, output reg m_axi_mem_rready,
-    // AXI4-Lite Master -> CPU_DBG
-    output reg  [6:0]  m_cpu_awaddr, output reg m_cpu_awvalid, input wire m_cpu_awready,
-    output reg  [31:0] m_cpu_wdata,  output wire [3:0] m_cpu_wstrb, output reg m_cpu_wvalid, input wire m_cpu_wready,
-    input  wire [1:0]  m_cpu_bresp,  input wire m_cpu_bvalid, output reg m_cpu_bready,
-    output reg  [6:0]  m_cpu_araddr, output reg m_cpu_arvalid, input wire m_cpu_arready,
-    input  wire [31:0] m_cpu_rdata,  input wire [1:0] m_cpu_rresp, input wire m_cpu_rvalid, output reg m_cpu_rready
+    input  wire clk, input wire rst_sys_n, output wire rst_cpu_n, output wire heartbeat_led,
+    input  wire [7:0] s_axis_rx_tdata, input wire s_axis_rx_tvalid, output wire s_axis_rx_tready,
+    output reg  [7:0] m_axis_tx_tdata, output reg m_axis_tx_tvalid, input wire m_axis_tx_tready,
+    output reg [31:0] m_axi_mem_awaddr, output reg m_axi_mem_awvalid, input wire m_axi_mem_awready,
+    output reg [31:0] m_axi_mem_wdata,  output wire [3:0] m_axi_mem_wstrb, output reg m_axi_mem_wvalid, input wire m_axi_mem_wready,
+    input  wire [1:0] m_axi_mem_bresp,  input wire m_axi_mem_bvalid, output reg m_axi_mem_bready,
+    output reg [31:0] m_axi_mem_araddr, output reg m_axi_mem_arvalid, input wire m_axi_mem_arready,
+    input  wire [31:0] m_axi_mem_rdata, input wire [1:0] m_axi_mem_rresp, input wire m_axi_mem_rvalid, output reg m_axi_mem_rready,
+    output reg [6:0]  m_cpu_awaddr, output reg m_cpu_awvalid, input wire m_cpu_awready,
+    output reg [31:0] m_cpu_wdata,  output wire [3:0] m_cpu_wstrb, output reg m_cpu_wvalid, input wire m_cpu_wready,
+    input  wire [1:0] m_cpu_bresp,  input wire m_cpu_bvalid, output reg m_cpu_bready,
+    output reg [6:0]  m_cpu_araddr, output reg m_cpu_arvalid, input wire m_cpu_arready,
+    input  wire [31:0] m_cpu_rdata, input wire [1:0] m_cpu_rresp, input wire m_cpu_rvalid, output reg m_cpu_rready
 );
-    assign m_axi_mem_wstrb = 4'hF;
-    assign m_cpu_wstrb     = 4'hF;
-
-    reg [26:0] hb_cnt;
-    reg        cpu_running, cpu_soft_rst_n;
+    assign m_axi_mem_wstrb = 4'hF; assign m_cpu_wstrb = 4'hF;
+    reg [26:0] hb_cnt; reg cpu_running, cpu_soft_rst_n;
     assign rst_cpu_n = rst_sys_n & cpu_soft_rst_n;
-    always @(posedge clk or negedge rst_sys_n) begin
-        if (!rst_sys_n) hb_cnt <= 27'd0;
-        else            hb_cnt <= hb_cnt + 27'd1;
-    end
+    always @(posedge clk or negedge rst_sys_n) if (!rst_sys_n) hb_cnt <= 0; else hb_cnt <= hb_cnt + 27'd1;
     assign heartbeat_led = cpu_running ? hb_cnt[23] : hb_cnt[25];
 
-    reg [31:0] cpu_pc, cpu_rrdata, cmd_addr, shift_buf, pending_reg_wdata;
-    reg [7:0]  cpu_status, cmd_code, cmd_cnt, byte_idx, reg_idx, pending_cmd_val, pending_reg_idx;
-    reg [3:0]  st, poll_st, info_idx;
-    reg [8:0]  wdog_cnt;
-    reg        cpu_alive, pending_cpu_cmd;
+    function [7:0] to_up(input [7:0] c); to_up = (c >= "a" && c <= "z") ? (c - 8'd32) : c; endfunction
+    function is_hex(input [7:0] c); is_hex = (c >= "0" && c <= "9") || (c >= "A" && c <= "F"); endfunction
+    function [3:0] hval(input [7:0] c); hval = (c >= "0" && c <= "9") ? c[3:0] : (c[3:0] + 4'd9); endfunction
+    function [7:0] hchr(input [3:0] n); hchr = (n < 4'd10) ? (8'd48 + {4'd0, n}) : (8'd55 + {4'd0, n}); endfunction
 
-    reg [31:0] sys_info_word;
-    always @(*) begin
-        case (info_idx)
-            4'd0: sys_info_word = 32'h54525632; // "TRV2"
-            4'd1: sys_info_word = CPU_VER;
-            4'd2: sys_info_word = ISA_CAPS;
-            4'd3: sys_info_word = {8'd0, cpu_status, 5'd0, cpu_running, cpu_alive, rst_cpu_n};
-            4'd4: sys_info_word = MEM_BRAM_KB;
-            4'd5: sys_info_word = MEM_DDR_MB;
-            4'd6: sys_info_word = CACHE_INFO;
-            4'd7: sys_info_word = PERIPH_MASK;
-            default: sys_info_word = SYS_CLK_MHZ;
-        endcase
-    end
+    reg [31:0] cpu_pc, cpu_rrdata, cmd_addr, acc_hex, pending_reg_wdata, cmd_tok, tx_word;
+    reg [7:0]  cpu_status, cnt_val, pending_cmd_val, pending_reg_idx, reg_idx, tx_buf [0:47];
+    reg [5:0]  tx_len, tx_pos;
+    reg [3:0]  st, poll_st, wmem_cnt;
+    reg [8:0]  wdog;
+    reg        pending_cpu_cmd, has_hex, in_prompt;
 
-    localparam [3:0] ST_IDLE = 4'd0, ST_RECV_ADDR = 4'd1, ST_RECV_CNT = 4'd2,
-                     ST_MEM_RD_REQ = 4'd3, ST_MEM_RD_WAIT = 4'd4, ST_MEM_WR_DATA = 4'd5,
-                     ST_MEM_WR_WAIT = 4'd6, ST_TX_BYTES = 4'd7, ST_SYS_INFO = 4'd8,
-                     ST_REG_RD = 4'd9, ST_REG_WR = 4'd10, ST_SOFT_RST = 4'd11;
-
-    assign s_axis_rx_tready = (!m_axis_tx_tvalid) && (
-        st == ST_IDLE || st == ST_RECV_ADDR || st == ST_RECV_CNT || st == ST_MEM_WR_DATA || st == ST_REG_WR
-    );
+    localparam [3:0] ST_CMD=0, ST_A1=1, ST_A2=2, ST_WM=3, ST_MRD=4, ST_MWT=5, ST_MWB=6, ST_RST=7, ST_RRD=8, ST_TX=9, ST_PR=10, ST_HLP=11;
+    localparam [0:47*8-1] HLP_STR = {"I:inf P:pau R:run S:stp T:rst DR DM WR WM", 8'h0A};
+    assign s_axis_rx_tready = (!m_axis_tx_tvalid) && (st <= ST_WM);
+    wire [7:0] rx_up = to_up(s_axis_rx_tdata);
+    wire rx_eol = (s_axis_rx_tdata == 8'h0A) || (s_axis_rx_tdata == 8'h0D);
+    wire rx_sp  = (s_axis_rx_tdata == 8'h20) || (s_axis_rx_tdata == 8'h09);
+    task put_w32(input [5:0] p, input [31:0] w);
+        begin
+            tx_buf[p+0]=hchr(w[31:28]); tx_buf[p+1]=hchr(w[27:24]); tx_buf[p+2]=hchr(w[23:20]); tx_buf[p+3]=hchr(w[19:16]);
+            tx_buf[p+4]=hchr(w[15:12]); tx_buf[p+5]=hchr(w[11:8]);  tx_buf[p+6]=hchr(w[7:4]);   tx_buf[p+7]=hchr(w[3:0]);
+        end
+    endtask
 
     always @(posedge clk or negedge rst_sys_n) begin
         if (!rst_sys_n) begin
-            st <= ST_IDLE; m_axis_tx_tvalid <= 0; m_axis_tx_tdata <= 0; cpu_soft_rst_n <= 1; cpu_running <= 0;
-            m_axi_mem_awvalid <= 0; m_axi_mem_wvalid <= 0; m_axi_mem_bready <= 1; m_axi_mem_arvalid <= 0; m_axi_mem_rready <= 1;
-            pending_cpu_cmd <= 0; byte_idx <= 0; cmd_cnt <= 0; info_idx <= 0; wdog_cnt <= 0;
+            st<=ST_CMD; m_axis_tx_tvalid<=0; cpu_soft_rst_n<=1; cpu_running<=0; pending_cpu_cmd<=0;
+            m_axi_mem_awvalid<=0; m_axi_mem_wvalid<=0; m_axi_mem_bready<=1; m_axi_mem_arvalid<=0; m_axi_mem_rready<=1;
+            cmd_tok<=0; acc_hex<=0; has_hex<=0; tx_len<=0; tx_pos<=0; wdog<=0; in_prompt<=0;
         end else begin
             if (m_axis_tx_tvalid && m_axis_tx_tready) m_axis_tx_tvalid <= 0;
             if (m_axi_mem_awvalid && m_axi_mem_awready) m_axi_mem_awvalid <= 0;
             if (m_axi_mem_wvalid  && m_axi_mem_wready)  m_axi_mem_wvalid  <= 0;
             if (m_axi_mem_arvalid && m_axi_mem_arready) m_axi_mem_arvalid <= 0;
             if (!m_axis_tx_tvalid) case (st)
-                ST_IDLE: if (s_axis_rx_tvalid) begin
-                    cmd_code <= s_axis_rx_tdata; byte_idx <= 0;
-                    case (s_axis_rx_tdata)
-                        8'h01: begin m_axis_tx_tdata <= 8'h54; m_axis_tx_tvalid <= 1; end
-                        8'h02: begin cpu_running <= 0; pending_cpu_cmd <= 1; pending_cmd_val <= 8'd2; shift_buf <= {cpu_pc[23:0], 8'd0}; m_axis_tx_tdata <= cpu_status; m_axis_tx_tvalid <= 1; byte_idx <= 4; st <= ST_TX_BYTES; end
-                        8'h03, 8'h08, 8'h09: begin cmd_cnt <= 4; st <= ST_RECV_ADDR; end
-                        8'h04: begin cpu_running <= 1; pending_cpu_cmd <= 1; pending_cmd_val <= 8'd1; end
-                        8'h05: begin cpu_running <= 0; cpu_soft_rst_n <= 0; wdog_cnt <= 9'd16; st <= ST_SOFT_RST; end
-                        8'h06: begin reg_idx <= 0; pending_cpu_cmd <= 1; pending_cmd_val <= 8'd5; pending_reg_idx <= 0; wdog_cnt <= 9'd20; st <= ST_REG_RD; end
-                        8'h07: begin cmd_cnt <= 5; st <= ST_REG_WR; end
-                        8'h0A: begin info_idx <= 4'd1; shift_buf <= 32'h54525632; byte_idx <= 4; st <= ST_SYS_INFO; end
-                        default: ;
-                    endcase
+                ST_CMD: if (s_axis_rx_tvalid) begin
+                    if (rx_eol) begin if (cmd_tok=="DR") begin reg_idx<=0; pending_cpu_cmd<=1; pending_cmd_val<=8'd5; pending_reg_idx<=0; wdog<=9'd32; st<=ST_RRD; end else begin cmd_tok<=0; st<=ST_PR; end end
+                    else if (cmd_tok==0 && rx_up=="I") begin
+                        tx_buf[0]<="I"; tx_buf[1]<="N"; tx_buf[2]<="F"; tx_buf[3]<="O"; tx_buf[4]<=" ";
+                        tx_buf[5]<="p"; tx_buf[6]<="c"; tx_buf[7]<="="; put_w32(8, cpu_pc);
+                        tx_buf[16]<=" "; tx_buf[17]<="s"; tx_buf[18]<="t"; tx_buf[19]<="=";
+                        tx_buf[20]<=hchr(cpu_status[7:4]); tx_buf[21]<=hchr(cpu_status[3:0]); tx_buf[22]<=8'h0A;
+                        tx_len<=23; tx_pos<=0; st<=ST_TX;
+                    end else if (cmd_tok==0 && rx_up=="P") begin
+                        cpu_running<=0; pending_cpu_cmd<=1; pending_cmd_val<=8'd2;
+                        tx_buf[0]<="P"; tx_buf[1]<="A"; tx_buf[2]<="U"; tx_buf[3]<="S"; tx_buf[4]<="E"; tx_buf[5]<=" ";
+                        put_w32(6, cpu_pc); tx_buf[14]<=8'h0A; tx_len<=15; tx_pos<=0; st<=ST_TX;
+                    end else if (cmd_tok==0 && rx_up=="R") begin
+                        cpu_running<=1; pending_cpu_cmd<=1; pending_cmd_val<=8'd1;
+                        tx_buf[0]<="R"; tx_buf[1]<="U"; tx_buf[2]<="N"; tx_buf[3]<=8'h0A; tx_len<=4; tx_pos<=0; st<=ST_TX;
+                    end else if (cmd_tok==0 && rx_up=="S") begin
+                        cpu_running<=0; pending_cpu_cmd<=1; pending_cmd_val<=8'd2;
+                        tx_buf[0]<="S"; tx_buf[1]<="T"; tx_buf[2]<="E"; tx_buf[3]<="P"; tx_buf[4]<=" ";
+                        put_w32(5, cpu_pc); tx_buf[13]<=8'h0A; tx_len<=14; tx_pos<=0; st<=ST_TX;
+                    end else if (cmd_tok==0 && rx_up=="T") begin
+                        cpu_running<=0; cpu_soft_rst_n<=0; wdog<=9'd16; st<=ST_RST;
+                    end else if (cmd_tok==0 && (rx_up=="H" || s_axis_rx_tdata=="?")) begin
+                        tx_pos<=0; st<=ST_HLP;
+                    end else if (rx_sp) begin
+                        if (cmd_tok!=0) begin acc_hex<=0; has_hex<=0; st<=ST_A1; end
+                    end else cmd_tok <= {cmd_tok[23:0], rx_up};
                 end
-                ST_SOFT_RST: if (wdog_cnt != 0) wdog_cnt <= wdog_cnt - 9'd1;
-                             else begin cpu_soft_rst_n <= 1; shift_buf <= 32'h79797979; m_axis_tx_tdata <= 8'h00; m_axis_tx_tvalid <= 1; byte_idx <= 4; st <= ST_TX_BYTES; end
-                ST_RECV_ADDR: if (s_axis_rx_tvalid) begin
-                    shift_buf <= {s_axis_rx_tdata, shift_buf[31:8]};
-                    if (byte_idx == 3) begin cmd_addr <= {s_axis_rx_tdata, shift_buf[31:8]}; byte_idx <= 0;
-                        if (cmd_code == 8'h03) begin cpu_running <= 1; pending_cpu_cmd <= 1; pending_cmd_val <= 8'd3; st <= ST_IDLE; end else st <= ST_RECV_CNT;
-                    end else byte_idx <= byte_idx + 8'd1;
+                ST_A1: if (s_axis_rx_tvalid) begin
+                    if (rx_eol) begin cmd_addr<=acc_hex; tx_len<=0; tx_pos<=0; st<=ST_PR; end
+                    else if (rx_sp && has_hex) begin cmd_addr<=acc_hex; acc_hex<=0; has_hex<=0; wmem_cnt<=0; st<=(cmd_tok=="WM")?ST_WM:ST_A2; end
+                    else if (is_hex(rx_up)) begin acc_hex<={acc_hex[27:0], hval(rx_up)}; has_hex<=1; end
                 end
-                ST_RECV_CNT: if (s_axis_rx_tvalid) begin cmd_cnt <= s_axis_rx_tdata; byte_idx <= 0;
-                    if (s_axis_rx_tdata == 0) begin if (cmd_code == 8'h09) begin m_axis_tx_tdata <= 8'h06; m_axis_tx_tvalid <= 1; end st <= ST_IDLE; end
-                    else st <= (cmd_code == 8'h08) ? ST_MEM_RD_REQ : ST_MEM_WR_DATA;
+                ST_A2: if (s_axis_rx_tvalid) begin
+                    if (rx_eol) begin
+                        cnt_val<=acc_hex[7:0]; pending_reg_wdata<=acc_hex;
+                        if (cmd_tok=="DM") st<=(acc_hex[7:0]==0)?ST_PR:ST_MRD;
+                        else if (cmd_tok=="WR") begin pending_reg_idx<=cmd_addr[7:0]; pending_cpu_cmd<=1; pending_cmd_val<=8'd6; tx_buf[0]<="O"; tx_buf[1]<="K"; tx_buf[2]<=8'h0A; tx_len<=3; tx_pos<=0; st<=ST_TX; end
+                        else st<=ST_PR;
+                    end else if (is_hex(rx_up)) acc_hex<={acc_hex[27:0], hval(rx_up)};
                 end
-                ST_MEM_RD_REQ: begin m_axi_mem_araddr <= cmd_addr; m_axi_mem_arvalid <= 1; wdog_cnt <= 9'd255; st <= ST_MEM_RD_WAIT; end
-                ST_MEM_RD_WAIT: if ((!m_axi_mem_arvalid && m_axi_mem_rvalid) || wdog_cnt == 0) begin shift_buf <= m_axi_mem_rvalid ? m_axi_mem_rdata : 32'hDEAD_BEEF; byte_idx <= 4; cmd_addr <= cmd_addr + 32'd4; cmd_cnt <= cmd_cnt - 8'd1; st <= ST_TX_BYTES; end else wdog_cnt <= wdog_cnt - 9'd1;
-                ST_MEM_WR_DATA: if (s_axis_rx_tvalid) begin shift_buf <= {s_axis_rx_tdata, shift_buf[31:8]};
-                    if (byte_idx == 3) begin m_axi_mem_awaddr <= cmd_addr; m_axi_mem_awvalid <= 1; m_axi_mem_wdata <= {s_axis_rx_tdata, shift_buf[31:8]}; m_axi_mem_wvalid <= 1; wdog_cnt <= 9'd255; st <= ST_MEM_WR_WAIT; end else byte_idx <= byte_idx + 8'd1;
+                ST_WM: if (s_axis_rx_tvalid) begin
+                    if (rx_eol || (rx_sp && has_hex)) begin
+                        if (has_hex) begin m_axi_mem_awaddr<=cmd_addr; m_axi_mem_awvalid<=1; m_axi_mem_wdata<=acc_hex; m_axi_mem_wvalid<=1; wdog<=9'd255; st<=rx_eol?ST_MWB:ST_MWT; end
+                        else if (rx_eol) begin tx_buf[0]<="O"; tx_buf[1]<="K"; tx_buf[2]<=8'h0A; tx_len<=3; tx_pos<=0; st<=ST_TX; end
+                    end else if (is_hex(rx_up)) begin acc_hex<={acc_hex[27:0], hval(rx_up)}; has_hex<=1; end
                 end
-                ST_MEM_WR_WAIT: if ((!m_axi_mem_awvalid && !m_axi_mem_wvalid && m_axi_mem_bvalid) || wdog_cnt == 0) begin byte_idx <= 0; cmd_addr <= cmd_addr + 32'd4; cmd_cnt <= cmd_cnt - 8'd1;
-                    if (cmd_cnt == 8'd1) begin m_axis_tx_tdata <= 8'h06; m_axis_tx_tvalid <= 1; st <= ST_IDLE; end else st <= ST_MEM_WR_DATA;
-                end else wdog_cnt <= wdog_cnt - 9'd1;
-                ST_TX_BYTES: if (byte_idx > 0) begin m_axis_tx_tdata <= shift_buf[7:0]; m_axis_tx_tvalid <= 1; shift_buf <= {8'd0, shift_buf[31:8]}; byte_idx <= byte_idx - 8'd1; end
-                             else st <= (cmd_code == 8'h08 && cmd_cnt > 0) ? ST_MEM_RD_REQ : ((cmd_code == 8'h06 && reg_idx < 8'd27) ? ST_REG_RD : ST_IDLE);
-                ST_SYS_INFO: if (byte_idx > 0) begin m_axis_tx_tdata <= shift_buf[7:0]; m_axis_tx_tvalid <= 1; shift_buf <= {8'd0, shift_buf[31:8]}; byte_idx <= byte_idx - 8'd1; end
-                             else if (info_idx < 4'd8) begin info_idx <= info_idx + 4'd1; shift_buf <= sys_info_word; byte_idx <= 4; end else st <= ST_IDLE;
-                ST_REG_RD: if (wdog_cnt != 0) wdog_cnt <= wdog_cnt - 9'd1;
-                           else begin shift_buf <= cpu_rrdata; byte_idx <= 4; reg_idx <= reg_idx + 8'd1; pending_cpu_cmd <= 1; pending_cmd_val <= 8'd5; pending_reg_idx <= reg_idx + 8'd1; wdog_cnt <= 9'd16; st <= ST_TX_BYTES; end
-                ST_REG_WR: if (s_axis_rx_tvalid) begin if (byte_idx == 0) pending_reg_idx <= s_axis_rx_tdata; else shift_buf <= {s_axis_rx_tdata, shift_buf[31:8]};
-                    if (byte_idx == 4) begin pending_reg_wdata <= {s_axis_rx_tdata, shift_buf[31:8]}; pending_cpu_cmd <= 1; pending_cmd_val <= 8'd6; m_axis_tx_tdata <= 8'h06; m_axis_tx_tvalid <= 1; st <= ST_IDLE; end else byte_idx <= byte_idx + 8'd1;
-                end
-                default: st <= ST_IDLE;
+                ST_MWT, ST_MWB: if ((!m_axi_mem_awvalid && !m_axi_mem_wvalid && m_axi_mem_bvalid) || wdog==0) begin
+                    cmd_addr<=cmd_addr+32'd4; acc_hex<=0; has_hex<=0;
+                    if (st==ST_MWB) begin tx_buf[0]<="O"; tx_buf[1]<="K"; tx_buf[2]<=8'h0A; tx_len<=3; tx_pos<=0; st<=ST_TX; end else st<=ST_WM;
+                end else wdog<=wdog-9'd1;
+                ST_MRD: begin m_axi_mem_araddr<=cmd_addr; m_axi_mem_arvalid<=1; wdog<=9'd255; st<=ST_RST; end
+                ST_RST: if (cmd_tok=="DM") begin
+                    if ((!m_axi_mem_arvalid && m_axi_mem_rvalid) || wdog==0) begin put_w32(0, m_axi_mem_rvalid?m_axi_mem_rdata:32'hDEADBEEF); tx_buf[8]<=(cnt_val==1)?8'h0A:8'h20; tx_len<=9; tx_pos<=0; cmd_addr<=cmd_addr+32'd4; cnt_val<=cnt_val-8'd1; st<=ST_TX; end else wdog<=wdog-9'd1;
+                end else if (wdog!=0) wdog<=wdog-9'd1; else begin cpu_soft_rst_n<=1; tx_buf[0]<="R"; tx_buf[1]<="S"; tx_buf[2]<="T"; tx_buf[3]<=8'h0A; tx_len<=4; tx_pos<=0; st<=ST_TX; end
+                ST_RRD: if (wdog!=0) wdog<=wdog-9'd1; else begin put_w32(0, cpu_rrdata); tx_buf[8]<=(reg_idx==26)?8'h0A:8'h20; tx_len<=9; tx_pos<=0; reg_idx<=reg_idx+8'd1; pending_cpu_cmd<=1; pending_cmd_val<=8'd5; pending_reg_idx<=reg_idx+8'd1; wdog<=9'd16; st<=ST_TX; end
+                ST_TX: if (tx_pos < tx_len) begin m_axis_tx_tdata<=tx_buf[tx_pos]; m_axis_tx_tvalid<=1; tx_pos<=tx_pos+6'd1; end
+                       else if (cmd_tok=="DM" && cnt_val>0) st<=ST_MRD; else if (cmd_tok=="DR" && reg_idx<27) st<=ST_RRD; else if (in_prompt) begin in_prompt<=0; st<=ST_CMD; end else st<=ST_PR;
+                ST_HLP: if (tx_pos < 6'd47) begin m_axis_tx_tdata<=HLP_STR[tx_pos*8 +: 8]; m_axis_tx_tvalid<=1; tx_pos<=tx_pos+6'd1; end else st<=ST_PR;
+                ST_PR: begin tx_buf[0]<="T"; tx_buf[1]<="R"; tx_buf[2]<="V"; tx_buf[3]<="2"; tx_buf[4]<=">"; tx_len<=5; tx_pos<=0; cmd_tok<=0; in_prompt<=1; st<=ST_TX; end
             endcase
         end
     end
 
     always @(posedge clk or negedge rst_sys_n) begin
-        if (!rst_sys_n) begin poll_st <= 0; cpu_alive <= 0; cpu_pc <= 32'h79797979; cpu_status <= 0; cpu_rrdata <= 32'h79797979; m_cpu_awvalid <= 0; m_cpu_wvalid <= 0; m_cpu_bready <= 1; m_cpu_arvalid <= 0; m_cpu_rready <= 1; end
+        if (!rst_sys_n) begin poll_st<=0; cpu_pc<=32'h79797979; cpu_status<=0; cpu_rrdata<=32'h79797979; m_cpu_awvalid<=0; m_cpu_wvalid<=0; m_cpu_bready<=1; m_cpu_arvalid<=0; m_cpu_rready<=1; end
         else begin
-            if (m_cpu_awvalid && m_cpu_awready) m_cpu_awvalid <= 0; if (m_cpu_wvalid && m_cpu_wready) m_cpu_wvalid <= 0; if (m_cpu_arvalid && m_cpu_arready) m_cpu_arvalid <= 0;
+            if (m_cpu_awvalid && m_cpu_awready) m_cpu_awvalid<=0; if (m_cpu_wvalid && m_cpu_wready) m_cpu_wvalid<=0; if (m_cpu_arvalid && m_cpu_arready) m_cpu_arvalid<=0;
             case (poll_st)
-                0: begin m_cpu_awaddr <= 7'h10; m_cpu_wdata <= {24'd0, pending_cpu_cmd ? pending_cmd_val : 8'd0}; m_cpu_awvalid <= 1; m_cpu_wvalid <= 1; poll_st <= 1; end
-                1: if (!m_cpu_awvalid && !m_cpu_wvalid) begin m_cpu_awaddr <= 7'h18; m_cpu_wdata <= {24'd0, pending_reg_idx}; m_cpu_awvalid <= 1; m_cpu_wvalid <= 1; poll_st <= 2; end
-                2: if (!m_cpu_awvalid && !m_cpu_wvalid) begin m_cpu_awaddr <= 7'h20; m_cpu_wdata <= pending_reg_wdata; m_cpu_awvalid <= 1; m_cpu_wvalid <= 1; poll_st <= 3; end
-                3: if (!m_cpu_awvalid && !m_cpu_wvalid) begin m_cpu_awaddr <= 7'h00; m_cpu_wdata <= 32'h1; m_cpu_awvalid <= 1; m_cpu_wvalid <= 1; poll_st <= 4; end
-                4: if (!m_cpu_awvalid && !m_cpu_wvalid) begin m_cpu_araddr <= 7'h38; m_cpu_arvalid <= 1; poll_st <= 5; end
-                5: if (m_cpu_rvalid) begin cpu_pc <= m_cpu_rdata; cpu_alive <= 1; m_cpu_araddr <= 7'h48; m_cpu_arvalid <= 1; poll_st <= 6; end
-                6: if (m_cpu_rvalid) begin cpu_status <= m_cpu_rdata[7:0]; m_cpu_araddr <= 7'h28; m_cpu_arvalid <= 1; poll_st <= 7; end
-                7: if (m_cpu_rvalid) begin cpu_rrdata <= m_cpu_rdata; poll_st <= 0; end
-                default: poll_st <= 0;
+                0: begin m_cpu_awaddr<=7'h10; m_cpu_wdata<={24'd0, pending_cpu_cmd?pending_cmd_val:8'd0}; m_cpu_awvalid<=1; m_cpu_wvalid<=1; poll_st<=1; end
+                1: if (!m_cpu_awvalid && !m_cpu_wvalid) begin m_cpu_awaddr<=7'h18; m_cpu_wdata<={24'd0, pending_reg_idx}; m_cpu_awvalid<=1; m_cpu_wvalid<=1; poll_st<=2; end
+                2: if (!m_cpu_awvalid && !m_cpu_wvalid) begin m_cpu_awaddr<=7'h20; m_cpu_wdata<=pending_reg_wdata; m_cpu_awvalid<=1; m_cpu_wvalid<=1; poll_st<=3; end
+                3: if (!m_cpu_awvalid && !m_cpu_wvalid) begin m_cpu_awaddr<=7'h00; m_cpu_wdata<=32'h1; m_cpu_awvalid<=1; m_cpu_wvalid<=1; poll_st<=4; end
+                4: if (!m_cpu_awvalid && !m_cpu_wvalid) begin m_cpu_araddr<=7'h38; m_cpu_arvalid<=1; poll_st<=5; end
+                5: if (m_cpu_rvalid) begin cpu_pc<=m_cpu_rdata; m_cpu_araddr<=7'h48; m_cpu_arvalid<=1; poll_st<=6; end
+                6: if (m_cpu_rvalid) begin cpu_status<=m_cpu_rdata[7:0]; m_cpu_araddr<=7'h28; m_cpu_arvalid<=1; poll_st<=7; end
+                7: if (m_cpu_rvalid) begin cpu_rrdata<=m_cpu_rdata; poll_st<=0; end
+                default: poll_st<=0;
             endcase
         end
     end
 endmodule
 `default_nettype wire
-
