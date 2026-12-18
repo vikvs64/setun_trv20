@@ -21,7 +21,7 @@ module trv20_cpu (
     output wire [4:0]  led_neg
 );
     assign s_axi_dbg_BRESP = 2'b00; assign s_axi_dbg_RRESP = 2'b00;
-    localparam [39:0] W20_ZERO = 40'h55_5555_5555;
+    localparam [39:0] W20_ZERO = 40'h55_5555_5555, W20_ONE = 40'h55_5555_5556;
 
     function signed [5:0] t3_val(input [5:0] t3);
         reg signed [5:0] d0, d1, d2;
@@ -34,12 +34,11 @@ module trv20_cpu (
     endfunction
 
     reg [39:0] regs [0:26];
-    reg [39:0] cstack [0:7];
-    reg [39:0] pc, s_base, ir, m_addr, m_wdata, reg_wdata_w20;
+    reg [39:0] pc, ir, m_wdata;
     reg [9:0]  led_tryte;
-    reg [2:0]  sp_link, st;
+    reg [2:0]  st;
     reg [1:0]  omega;
-    reg        slot, running, halted, fault, mem_is_w, mem_is_io;
+    reg        slot, running, halted, fault, mem_is_w;
     reg [4:0]  lat_rd;
     reg [7:0]  dbg_cmd, dbg_reg_idx;
     reg [31:0] dbg_reg_wdata;
@@ -54,75 +53,73 @@ module trv20_cpu (
     wire signed [5:0] rs1_s = (fmt==2'b10) ? (t3_val(ir[25:20])+6'sd13) : rd_s;
     wire signed [5:0] rs2_s = (fmt==2'b10) ? (t3_val(ir[19:14])+6'sd13) : ((fmt==2'b00) ? (t3_val(sl[5:0])+6'sd13) : 6'sd1);
     wire [4:0] rd = rd_s[4:0], rs1 = rs1_s[4:0], rs2 = rs2_s[4:0];
-    wire signed [5:0] funct = (fmt==2'b10) ? t3_val(ir[13:8]) : 6'sd0;
+    wire signed [5:0] funct = (fmt==2'b10) ? ((op==6'sd1 || op==6'sd2) ? t3_val(ir[5:0]) : t3_val(ir[13:8])) : 6'sd0;
     wire [39:0] v1 = (rs1 == 5'd0) ? W20_ZERO : regs[rs1];
     wire [39:0] v2 = (rs2 == 5'd0) ? W20_ZERO : regs[rs2];
-    wire [39:0] imm20 = {20'h55555, ir[19:0]};
-    wire [39:0] imm6  = {34'h1_5555_5555, sl[5:0]};
+    wire [39:0] imm_w = (fmt==2'b00) ? {34'h1_5555_5555, sl[5:0]} : {20'h55555, ir[19:0]};
     wire [39:0] off7  = {26'h155_5555, ir[19:6]};
     wire [39:0] off5n = {30'h1555_5555, ir[19:10]};
     wire [39:0] off5p = {30'h1555_5555, ir[9:0]};
+    wire [39:0] up20  = {ir[19:0], 20'h55555};
 
-    wire signed [31:0] s_pc, s_v1, s_v2, s_imm, s_o7, s_o5n, s_o5p;
-    wire [31:0] u_pc; trv20_uword20_to_u32 u_c_pc (.w20(pc), .val(u_pc)); assign s_pc = $signed(u_pc);
-    trv20_word20_to_s32 u_c_v1 (.w20(v1), .val(s_v1));
-    trv20_word20_to_s32 u_c_v2 (.w20(v2), .val(s_v2));
-    trv20_word20_to_s32 u_c_im (.w20((fmt==2'b00)?imm6:imm20), .val(s_imm));
-    trv20_word20_to_s32 u_c_o7 (.w20(off7), .val(s_o7));
-    trv20_word20_to_s32 u_c_on (.w20(off5n), .val(s_o5n));
-    trv20_word20_to_s32 u_c_op (.w20(off5p), .val(s_o5p));
-
-    wire [2:0] bit_op = (fmt==2'b00 && op==-6'sd3) ? 3'd3 : ((fmt==2'b00 && op==-6'sd5) ? 3'd4 : ((fmt==2'b00 && op==-6'sd4) ? 3'd5 :
-                        (op==-6'sd13 && funct==6'sd2) ? 3'd0 : (op==-6'sd13 && funct==6'sd3) ? 3'd1 : (op==-6'sd13 && funct==6'sd4) ? 3'd2 :
-                        (op==-6'sd13 && funct==6'sd5) ? 3'd4 : (op==-6'sd13 && funct==6'sd6) ? 3'd5 : (op==-6'sd10 && funct==6'sd1) ? 3'd4 : 3'd5));
-    wire signed [5:0] sh_raw = (fmt==2'b00) ? t3_val(sl[5:0]) : ((op==-6'sd10) ? s_imm[5:0] : s_v2[5:0]);
+    wire [2:0] bit_op = (fmt==2'b00 && op==-6'sd6) ? 3'd0 : (fmt==2'b00 && op==-6'sd8) ? 3'd1 : (fmt==2'b00 && op==-6'sd7) ? 3'd2 :
+                        (fmt==2'b00 && op==-6'sd3) ? 3'd3 : (fmt==2'b00 && op==-6'sd5) ? 3'd4 : (fmt==2'b00 && op==-6'sd4) ? 3'd5 :
+                        (op==-6'sd12 && funct==6'sd1) ? 3'd0 : (op==-6'sd12 && funct==-6'sd1) ? 3'd1 : (op==-6'sd12) ? 3'd2 :
+                        (op==-6'sd11 && funct==6'sd1) ? 3'd4 : (op==-6'sd11) ? 3'd5 : (op==-6'sd9 && funct==6'sd1) ? 3'd4 : 3'd5;
+    wire signed [5:0] sh_raw = (fmt==2'b00) ? t3_val(sl[5:0]) : ((op==-6'sd9) ? t3_val(ir[5:0]) : t3_val(v2[5:0]));
     wire [4:0] sh_mag = (sh_raw < 0) ? (-sh_raw[4:0]) : sh_raw[4:0];
     wire [2:0] bit_op_eff = ((bit_op==3'd4 || bit_op==3'd5) && sh_raw < 0) ? ((bit_op==3'd4)?3'd5:3'd4) : bit_op;
 
-    wire [39:0] bit_res, alu_w20, pc_next_w20, ea_w20, io_addr_w20, io_wdata_w20;
-    wire [1:0]  bit_omega, alu_omega;
-    trv20_bitwise_alu u_balu (.a(v1), .b(v2), .op(bit_op_eff), .shamt(sh_mag), .res(bit_res), .omega(bit_omega));
+    wire [39:0] bit_res, alu_sum, cmp_diff, ea_w20, pc_p1, pc_jmp_off, pc_br_off, pc_next_w20, sp_m1, sp_p1;
+    wire [1:0]  bit_omega, cmp_omega, wb_omega;
+    wire alu_sub = (fmt==2'b00 && op==-6'sd11) || (fmt==2'b10 && op==-6'sd13 && funct==6'sd1);
+    wire [39:0] alu_b = ((fmt==2'b00 && op==-6'sd10) || (fmt==2'b10 && op==-6'sd10)) ? imm_w : ((fmt==2'b10 && op==-6'sd6) ? pc : v2);
+    wire [39:0] alu_a = (fmt==2'b10 && op==-6'sd6) ? up20 : v1;
 
-    wire signed [31:0] s_alu_res = (fmt==2'b00 && op==-6'sd13) ? s_v2 : (fmt==2'b00 && op==-6'sd11) ? (s_v1 - s_v2) :
-                                   (fmt==2'b00 && (op==-6'sd12 || op==-6'sd10)) ? (s_v1 + ((op==-6'sd10)?s_imm:s_v2)) :
-                                   (fmt==2'b00 && op==-6'sd9) ? s_imm : (fmt==2'b10 && op==-6'sd13 && funct==6'sd1) ? (s_v1 - s_v2) :
-                                   (fmt==2'b10 && op==-6'sd13 && funct==-6'sd1) ? (s_v1 * s_v2) : (fmt==2'b10 && op==-6'sd13) ? (s_v1 + s_v2) :
-                                   (fmt==2'b10 && (op==-6'sd4 || op==-6'sd3)) ? (s_pc + 32'sd1) : (s_v1 + s_imm);
-    trv20_s32_to_word20 u_s2w_alu (.val(s_alu_res), .w20(alu_w20));
-    trv20_u32_to_uword20 u_s2w_ea (.val(s_v1 + s_imm), .w20(ea_w20));
-    trv20_tryte_unpack  u_io_adr  (.u32((s_v1 + s_imm) <<< 2), .w20(io_addr_w20));
-    trv20_tryte_unpack  u_io_wdt  (.u32(s_v2), .w20(io_wdata_w20));
-    wire [31:0] io_rdata_u32; wire [39:0] io_rdata_w20;
-    trv20_tryte_pack    u_io_rdp  (.w20(tbus_in), .u32(io_rdata_u32));
-    trv20_s32_to_word20 u_io_rdw  (.val(io_rdata_u32), .w20(io_rdata_w20));
-    wire is_bit_op = (fmt==2'b00 && (op==-6'sd5 || op==-6'sd4 || op==-6'sd3)) ||
-                     (fmt==2'b10 && ((op==-6'sd13 && funct>=6'sd2) || (op==-6'sd10 && (funct==6'sd1 || funct==6'sd2))));
-    wire [39:0] wb_val = (fmt==2'b10 && (op==-6'sd6 || op==-6'sd5)) ? ((op==-6'sd6)?(pc + {ir[19:0], 20'h55555}):{ir[19:0], 20'h55555}) :
-                         (is_bit_op ? bit_res : alu_w20);
-    wire br_eq = (s_v1 == s_v2), br_lt = (s_v1 < s_v2);
-    wire br_taken = (fmt==2'b10 && op==6'sd1 && ((funct==6'sd0 && br_eq) || (funct!=6'sd0 && !br_eq))) ||
-                    (fmt==2'b10 && op==6'sd2 && ((funct==-6'sd1 && br_lt) || (funct!=6'sd1 && !br_lt)));
-    wire signed [31:0] s_pc_next = (fmt==2'b10 && op==-6'sd4) ? (s_pc + s_imm) : (fmt==2'b10 && op==-6'sd3) ? (s_v1 + s_imm) :
-                                   (fmt==2'b00 && (op==6'sd6 || op==6'sd10)) ? s_v1 : br_taken ? (s_pc + s_o7) :
-                                   (fmt==2'b10 && op==6'sd3 && s_v1 < 0) ? (s_pc + s_o5n) : (fmt==2'b10 && op==6'sd3 && s_v1 > 0) ? (s_pc + s_o5p) :
-                                   (fmt==2'b10 || slot) ? (s_pc + 32'sd1) : s_pc;
-    trv20_u32_to_uword20 u_s2w_pc (.val(s_pc_next), .w20(pc_next_w20));
+    trv20_bitwise_alu u_balu (.a(v1), .b(v2), .op(bit_op_eff), .shamt(sh_mag), .res(bit_res), .omega(bit_omega));
+    trv20_adder20 u_alu_add (.a(alu_a), .b(alu_b), .sub(alu_sub), .sum(alu_sum));
+    trv20_adder20 u_cmp_sub (.a(v1), .b(v2), .sub(1'b1), .sum(cmp_diff));
+    trv20_adder20 u_agu_add (.a(v1), .b(imm_w), .sub(1'b0), .sum(ea_w20));
+    trv20_adder20 u_pc_inc  (.a(pc), .b(W20_ONE), .sub(1'b0), .sum(pc_p1));
+    trv20_adder20 u_pc_jmp  (.a((op==-6'sd3)?v1:pc), .b(imm_w), .sub(1'b0), .sum(pc_jmp_off));
+    trv20_adder20 u_sp_dec  (.a(regs[7]), .b(W20_ONE), .sub(1'b1), .sum(sp_m1));
+    trv20_adder20 u_sp_inc  (.a(regs[7]), .b(W20_ONE), .sub(1'b0), .sum(sp_p1));
+
+    wire is_bit_op = (fmt==2'b00 && op>=-6'sd8 && op<=-6'sd3) || (fmt==2'b10 && (op==-6'sd12 || op==-6'sd11 || op==-6'sd9));
+    wire [39:0] wb_val = (fmt==2'b00 && op==-6'sd13) ? v2 : (fmt==2'b00 && op==-6'sd9) ? imm_w :
+                         (fmt==2'b10 && op==-6'sd5) ? up20 : (fmt==2'b10 && (op==-6'sd4 || op==-6'sd3)) ? pc_p1 :
+                         (is_bit_op ? bit_res : alu_sum);
+    trv20_bitwise_alu u_wb_om  (.a(wb_val),   .b(W20_ZERO), .op(3'd2), .shamt(5'd0), .res(), .omega(wb_omega));
+    trv20_bitwise_alu u_cmp_om (.a(cmp_diff), .b(W20_ZERO), .op(3'd2), .shamt(5'd0), .res(), .omega(cmp_omega));
+    wire [1:0] v1_omega;
+    trv20_bitwise_alu u_v1_om  (.a(v1),       .b(W20_ZERO), .op(3'd2), .shamt(5'd0), .res(), .omega(v1_omega));
+
+    wire br_taken = (fmt==2'b10 && op==6'sd1 && ((funct==6'sd0 && cmp_omega==2'b01) || (funct!=6'sd0 && cmp_omega!=2'b01))) ||
+                    (fmt==2'b10 && op==6'sd2 && ((funct==-6'sd1 && cmp_omega==2'b00) || (funct!=-6'sd1 && cmp_omega!=2'b00))) ||
+                    (fmt==2'b10 && op==6'sd3 && v1_omega!=2'b01);
+    wire [39:0] br_off = (op==6'sd3) ? ((v1_omega==2'b00) ? off5n : off5p) : off7;
+    trv20_adder20 u_pc_br (.a(pc), .b(br_off), .sub(1'b0), .sum(pc_br_off));
+    assign pc_next_w20 = (fmt==2'b10 && (op==-6'sd4 || op==-6'sd3)) ? pc_jmp_off :
+                         (fmt==2'b00 && (op==6'sd6 || op==6'sd10)) ? v1 :
+                         br_taken ? pc_br_off : ((fmt==2'b10 || slot) ? pc_p1 : pc);
 
     wire [31:0] dbg_pc_u32, dbg_rdata_u32;
     trv20_tryte_pack u_pk_pc (.w20(pc), .u32(dbg_pc_u32));
     trv20_tryte_pack u_pk_rg (.w20((dbg_reg_idx < 5'd27) ? regs[dbg_reg_idx] : W20_ZERO), .u32(dbg_rdata_u32));
     wire [39:0] dbg_wdata_w20;
     trv20_tryte_unpack u_up_rg (.u32(dbg_reg_wdata), .w20(dbg_wdata_w20));
+    wire [1:0] mem_in_omega;
+    trv20_bitwise_alu u_mem_om (.a(tbus_in), .b(W20_ZERO), .op(3'd2), .shamt(5'd0), .res(), .omega(mem_in_omega));
 
     localparam [2:0] ST_IDLE=0, ST_FA=1, ST_FD=2, ST_EX=3, ST_MA=4, ST_MD=5;
     integer k;
     always @(posedge ap_clk or negedge ap_rst_n) begin
         if (!ap_rst_n) begin
-            st<=ST_IDLE; pc<=40'd0; slot<=0; running<=0; halted<=0; fault<=0; omega<=2'b01; led_tryte<=10'h155;
-            tbus_valid<=0; tbus_as<=0; tbus_we<=0; tbus_out<=W20_ZERO; sp_link<=0;
+            st<=ST_IDLE; pc<=W20_ZERO; slot<=0; running<=0; halted<=0; fault<=0; omega<=2'b01; led_tryte<=10'h155;
+            tbus_valid<=0; tbus_as<=0; tbus_we<=0; tbus_out<=W20_ZERO;
             for (k=0; k<27; k=k+1) regs[k]<=W20_ZERO;
         end else begin
-            if (dbg_pulse && dbg_cmd==8'd4) begin pc<=40'd0; slot<=0; running<=0; halted<=0; fault<=0; for (k=0; k<27; k=k+1) regs[k]<=W20_ZERO; st<=ST_IDLE; end
+            if (dbg_pulse && dbg_cmd==8'd4) begin pc<=W20_ZERO; slot<=0; running<=0; halted<=0; fault<=0; omega<=2'b01; for (k=0; k<27; k=k+1) regs[k]<=W20_ZERO; st<=ST_IDLE; end
             if (dbg_pulse && dbg_cmd==8'd1) running <= 1;
             if (dbg_pulse && dbg_cmd==8'd2) running <= 0;
             if (dbg_pulse && dbg_cmd==8'd6 && dbg_reg_idx>=5'd1 && dbg_reg_idx<5'd27) regs[dbg_reg_idx] <= dbg_wdata_w20;
@@ -133,28 +130,25 @@ module trv20_cpu (
                 ST_EX: begin
                     if ((fmt==2'b10 && op==6'sd13) || (fmt==2'b01 && op==6'sd13)) begin halted<=1; running<=0; st<=ST_IDLE; end
                     else if ((fmt==2'b10 && (op==-6'sd8 || op==-6'sd7 || op==-6'sd2 || op==-6'sd1)) || (fmt==2'b00 && (op==-6'sd2 || op==-6'sd1))) begin
-                        mem_is_io <= (fmt==2'b10 && (op==-6'sd2 || op==-6'sd1));
-                        mem_is_w  <= (fmt==2'b10 && (op==-6'sd7 || op==-6'sd1)) || (fmt==2'b00 && op==-6'sd2);
-                        lat_rd    <= rd;
-                        m_addr    <= (fmt==2'b00 && op==-6'sd2) ? (regs[7] - 40'd1) : ((fmt==2'b00 && op==-6'sd1) ? regs[7] : ((fmt==2'b10 && (op==-6'sd2 || op==-6'sd1)) ? io_addr_w20 : ea_w20));
-                        m_wdata   <= (fmt==2'b00 && op==-6'sd2) ? v1 : ((fmt==2'b10 && op==-6'sd1) ? io_wdata_w20 : v2);
-                        if (fmt==2'b10 && op==-6'sd1 && (s_v1 + s_imm) == 32'h00004000) led_tryte <= v2[9:0];
-                        if (fmt==2'b00 && op==-6'sd2) regs[7] <= regs[7] - 40'd1;
-                        if (fmt==2'b00 && op==-6'sd1) regs[7] <= regs[7] + 40'd1;
-                        tbus_out  <= (fmt==2'b10 && (op==-6'sd2 || op==-6'sd1)) ? io_addr_w20 : ea_w20;
-                        tbus_as   <= 1; tbus_we <= ((fmt==2'b10 && (op==-6'sd7 || op==-6'sd1)) || (fmt==2'b00 && op==-6'sd2)); tbus_valid <= 1; st <= ST_MA;
+                        mem_is_w <= (fmt==2'b10 && (op==-6'sd7 || op==-6'sd1)) || (fmt==2'b00 && op==-6'sd2);
+                        lat_rd   <= rd;
+                        m_wdata  <= (fmt==2'b00 && op==-6'sd2) ? v1 : v2;
+                        if (fmt==2'b00 && op==-6'sd2) regs[7] <= sp_m1;
+                        if (fmt==2'b00 && op==-6'sd1) regs[7] <= sp_p1;
+                        tbus_out <= (fmt==2'b00 && op==-6'sd2) ? sp_m1 : ((fmt==2'b00 && op==-6'sd1) ? regs[7] : ea_w20);
+                        tbus_as  <= 1; tbus_we <= ((fmt==2'b10 && (op==-6'sd7 || op==-6'sd1)) || (fmt==2'b00 && op==-6'sd2)); tbus_valid <= 1; st <= ST_MA;
                     end else begin
-                        if (rd!=5'd0 && ((fmt==2'b10 && (op==-6'sd13||op==-6'sd10||op==-6'sd6||op==-6'sd5||op==-6'sd4||op==-6'sd3)) || (fmt==2'b00 && (op<=-6'sd3 || op==6'sd6)))) begin
-                            regs[rd] <= wb_val; omega <= bit_omega;
+                        if (rd!=5'd0 && ((fmt==2'b10 && (op==-6'sd13||op==-6'sd12||op==-6'sd11||op==-6'sd10||op==-6'sd9||op==-6'sd6||op==-6'sd5||op==-6'sd4||op==-6'sd3)) || (fmt==2'b00 && (op<=-6'sd3 || op==6'sd6)))) begin
+                            regs[rd] <= wb_val; omega <= wb_omega;
                         end
-                        if (fmt==2'b00 && op==6'sd6) regs[6] <= pc + 40'd1;
+                        if (fmt==2'b00 && op==6'sd6) regs[6] <= pc_p1;
                         pc <= pc_next_w20; slot <= (fmt==2'b10 || br_taken || (fmt==2'b00 && (op==6'sd6 || op==6'sd10))) ? 1'b0 : ~slot; st <= ST_IDLE;
                     end
                 end
                 ST_MA: if (tbus_ready) begin tbus_out<=m_wdata; tbus_as<=0; st<=ST_MD; end
                 ST_MD: if (tbus_ready) begin
                     tbus_valid<=0;
-                    if (!mem_is_w && lat_rd!=5'd0) regs[lat_rd] <= mem_is_io ? io_rdata_w20 : tbus_in;
+                    if (!mem_is_w && lat_rd!=5'd0) begin regs[lat_rd] <= tbus_in; omega <= mem_in_omega; end
                     pc <= pc_next_w20; slot <= (fmt==2'b10) ? 1'b0 : ~slot; st <= ST_IDLE;
                 end
                 default: st <= ST_IDLE;
