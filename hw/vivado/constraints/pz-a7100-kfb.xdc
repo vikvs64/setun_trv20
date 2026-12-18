@@ -10,7 +10,6 @@ set_property BITSTREAM.CONFIG.SPI_FALL_EDGE Yes [current_design]
 # Дифференциальный тактовый генератор 200 МГц на SoM-модуле (Bank 34, 1.5V)
 set_property -dict { PACKAGE_PIN R4 IOSTANDARD DIFF_SSTL15 } [get_ports { sys_clk_clk_p }]
 set_property -dict { PACKAGE_PIN T4 IOSTANDARD DIFF_SSTL15 } [get_ports { sys_clk_clk_n }]
-create_clock -add -name sys_clk_pin -period 5.00 -waveform {0 2.5} [get_ports { sys_clk_clk_p }]
 
 # Кнопка сброса (Active Low)
 set_property -dict { PACKAGE_PIN V20 IOSTANDARD LVCMOS33 } [get_ports { sys_rst_n }]

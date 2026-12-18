@@ -111,12 +111,16 @@ module trv20_cpu (
     wire [1:0] mem_in_omega;
     trv20_bitwise_alu u_mem_om (.a(tbus_in), .b(W20_ZERO), .op(3'd2), .shamt(5'd0), .res(), .omega(mem_in_omega));
 
-    localparam [2:0] ST_IDLE=0, ST_FA=1, ST_FD=2, ST_EX=3, ST_MA=4, ST_MD=5;
+    reg [39:0] wb_val_q, pc_next_q, ra_next_q;
+    reg [4:0]  wb_rd_q;
+    reg [1:0]  wb_omega_q;
+    reg        wb_we_q, ra_we_q, slot_next_q;
+    localparam [2:0] ST_IDLE=0, ST_FA=1, ST_FD=2, ST_EX=3, ST_WB=4, ST_MA=5, ST_MD=6;
     integer k;
     always @(posedge ap_clk or negedge ap_rst_n) begin
         if (!ap_rst_n) begin
             st<=ST_IDLE; pc<=W20_ZERO; slot<=0; running<=0; halted<=0; fault<=0; omega<=2'b01; led_tryte<=10'h155;
-            tbus_valid<=0; tbus_as<=0; tbus_we<=0; tbus_out<=W20_ZERO;
+            tbus_valid<=0; tbus_as<=0; tbus_we<=0; tbus_out<=W20_ZERO; wb_we_q<=0; ra_we_q<=0;
             for (k=0; k<27; k=k+1) regs[k]<=W20_ZERO;
         end else begin
             if (dbg_pulse && dbg_cmd==8'd4) begin pc<=W20_ZERO; slot<=0; running<=0; halted<=0; fault<=0; omega<=2'b01; for (k=0; k<27; k=k+1) regs[k]<=W20_ZERO; st<=ST_IDLE; end
@@ -131,19 +135,23 @@ module trv20_cpu (
                     if ((fmt==2'b10 && op==6'sd13) || (fmt==2'b01 && op==6'sd13)) begin halted<=1; running<=0; st<=ST_IDLE; end
                     else if ((fmt==2'b10 && (op==-6'sd8 || op==-6'sd7 || op==-6'sd2 || op==-6'sd1)) || (fmt==2'b00 && (op==-6'sd2 || op==-6'sd1))) begin
                         mem_is_w <= (fmt==2'b10 && (op==-6'sd7 || op==-6'sd1)) || (fmt==2'b00 && op==-6'sd2);
-                        lat_rd   <= rd;
-                        m_wdata  <= (fmt==2'b00 && op==-6'sd2) ? v1 : v2;
+                        lat_rd   <= rd; m_wdata <= (fmt==2'b00 && op==-6'sd2) ? v1 : v2;
                         if (fmt==2'b00 && op==-6'sd2) regs[7] <= sp_m1;
                         if (fmt==2'b00 && op==-6'sd1) regs[7] <= sp_p1;
                         tbus_out <= (fmt==2'b00 && op==-6'sd2) ? sp_m1 : ((fmt==2'b00 && op==-6'sd1) ? regs[7] : ea_w20);
                         tbus_as  <= 1; tbus_we <= ((fmt==2'b10 && (op==-6'sd7 || op==-6'sd1)) || (fmt==2'b00 && op==-6'sd2)); tbus_valid <= 1; st <= ST_MA;
                     end else begin
-                        if (rd!=5'd0 && ((fmt==2'b10 && (op==-6'sd13||op==-6'sd12||op==-6'sd11||op==-6'sd10||op==-6'sd9||op==-6'sd6||op==-6'sd5||op==-6'sd4||op==-6'sd3)) || (fmt==2'b00 && (op<=-6'sd3 || op==6'sd6)))) begin
-                            regs[rd] <= wb_val; omega <= wb_omega;
-                        end
-                        if (fmt==2'b00 && op==6'sd6) regs[6] <= pc_p1;
-                        pc <= pc_next_w20; slot <= (fmt==2'b10 || br_taken || (fmt==2'b00 && (op==6'sd6 || op==6'sd10))) ? 1'b0 : ~slot; st <= ST_IDLE;
+                        wb_we_q <= (rd!=5'd0) && ((fmt==2'b10 && (op==-6'sd13||op==-6'sd12||op==-6'sd11||op==-6'sd10||op==-6'sd9||op==-6'sd6||op==-6'sd5||op==-6'sd4||op==-6'sd3)) || (fmt==2'b00 && (op<=-6'sd3 || op==6'sd6)));
+                        wb_rd_q <= rd; wb_val_q <= wb_val; wb_omega_q <= wb_omega;
+                        ra_we_q <= (fmt==2'b00 && op==6'sd6); ra_next_q <= pc_p1;
+                        pc_next_q <= pc_next_w20; slot_next_q <= (fmt==2'b10 || br_taken || (fmt==2'b00 && (op==6'sd6 || op==6'sd10))) ? 1'b0 : ~slot;
+                        st <= ST_WB;
                     end
+                end
+                ST_WB: begin
+                    if (wb_we_q) begin regs[wb_rd_q] <= wb_val_q; omega <= wb_omega_q; end
+                    if (ra_we_q) regs[6] <= ra_next_q;
+                    pc <= pc_next_q; slot <= slot_next_q; st <= ST_IDLE;
                 end
                 ST_MA: if (tbus_ready) begin tbus_out<=m_wdata; tbus_as<=0; st<=ST_MD; end
                 ST_MD: if (tbus_ready) begin
@@ -155,7 +163,6 @@ module trv20_cpu (
             endcase
         end
     end
-
     always @(posedge ap_clk or negedge ap_rst_n) begin
         if (!ap_rst_n) begin
             s_axi_dbg_AWREADY<=0; s_axi_dbg_WREADY<=0; s_axi_dbg_BVALID<=0; s_axi_dbg_ARREADY<=0; s_axi_dbg_RVALID<=0;
