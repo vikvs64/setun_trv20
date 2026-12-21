@@ -1,0 +1,522 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1400 1640" width="1400" height="1640">
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; }
+      .header-bg { fill: #0f172a; }
+      .title { font-family: sans-serif; font-size: 25px; font-weight: bold; fill: #ffffff; }
+      .subtitle { font-family: sans-serif; font-size: 14px; fill: #94a3b8; }
+      .card { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.5; rx: 10; ry: 10; }
+      .card-header { font-family: sans-serif; font-size: 17px; font-weight: bold; fill: #0f172a; }
+      .sec-num { fill: #2563eb; }
+      .text-main { font-family: sans-serif; font-size: 13px; fill: #334155; }
+      .text-bold { font-family: sans-serif; font-size: 13px; font-weight: bold; fill: #1e293b; }
+      .mono { font-family: monospace; font-size: 13px; fill: #0f172a; }
+      .mono-sm { font-family: monospace; font-size: 11.5px; fill: #334155; }
+      .badge-u { fill: #dbeafe; stroke: #3b82f6; stroke-width: 1; rx: 4; }
+      .badge-s { fill: #fef3c7; stroke: #f59e0b; stroke-width: 1; rx: 4; }
+      .badge-g { fill: #dcfce7; stroke: #22c55e; stroke-width: 1; rx: 4; }
+      .badge-p { fill: #f3e8ff; stroke: #a855f7; stroke-width: 1; rx: 4; }
+      .tbl-head { fill: #e2e8f0; }
+      .tbl-cell { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1; }
+      .tbl-alt { fill: #f1f5f9; stroke: #cbd5e1; stroke-width: 1; }
+      .wire { stroke: #475569; stroke-width: 1.8; fill: none; }
+      .wire-accent { stroke: #2563eb; stroke-width: 2; fill: none; }
+      .gate-box { fill: #eff6ff; stroke: #2563eb; stroke-width: 1.8; rx: 6; }
+      .block-box { fill: #faf5ff; stroke: #9333ea; stroke-width: 1.8; rx: 6; }
+      .adder-box { fill: #ecfdf5; stroke: #10b981; stroke-width: 2; rx: 8; }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+    </marker>
+  </defs>
+  <rect class="bg" x="0" y="0" width="1400" height="1640"/>
+  <rect class="header-bg" x="0" y="0" width="1400" height="72"/>
+  <text class="title" x="30" y="34">ТРОИЧНАЯ СИСТЕМА СЧИСЛЕНИЯ И ТРОИЧНАЯ ЛОГИКА (BASE-3)</text>
+  <text class="subtitle" x="30" y="56">Представление чисел • Кодирование трита в FPGA • Вентили • Одноразрядный сумматор • Архитектурные блоки</text>
+
+  <!-- СЕКЦИЯ 01: ЗНАКОВЫЕ И БЕЗЗНАКОВЫЕ ЧИСЛА -->
+  <rect class="card" x="25" y="90" width="435" height="390"/>
+  <text class="card-header" x="45" y="122"><tspan class="sec-num">01.</tspan> Представление чисел (Трит)</text>
+  <line x1="45" y1="132" x2="440" y2="132" stroke="#e2e8f0" stroke-width="1.5"/>
+
+  <rect class="badge-u" x="45" y="145" width="395" height="26"/>
+  <text class="text-bold" x="55" y="163">Беззнаковая система (Unsigned): алфавит {0, 1, 2}</text>
+  <text class="text-main" x="45" y="188">Диапазон n тритов: [0 .. 3ⁿ − 1]. Пример для 3 тритов (0..26):</text>
+
+  <g transform="translate(45, 200)">
+    <rect x="0" y="0" width="125" height="48" class="tbl-alt"/>
+    <text class="mono-sm" x="62" y="18" text-anchor="middle">Вес: 3² = 9</text>
+    <text class="mono" x="62" y="38" text-anchor="middle" font-weight="bold">2</text>
+    <rect x="135" y="0" width="125" height="48" class="tbl-alt"/>
+    <text class="mono-sm" x="197" y="18" text-anchor="middle">Вес: 3¹ = 3</text>
+    <text class="mono" x="197" y="38" text-anchor="middle" font-weight="bold">1</text>
+    <rect x="270" y="0" width="125" height="48" class="tbl-alt"/>
+    <text class="mono-sm" x="332" y="18" text-anchor="middle">Вес: 3⁰ = 1</text>
+    <text class="mono" x="332" y="38" text-anchor="middle" font-weight="bold">2</text>
+  </g>
+  <text class="mono" x="45" y="268">Значение: 2×9 + 1×3 + 2×1 = 23₁₀  (212₃)</text>
+
+  <rect class="badge-s" x="45" y="288" width="395" height="26"/>
+  <text class="text-bold" x="55" y="306">Симметричная система (Balanced): алфавит {−1, 0, +1}</text>
+  <text class="text-main" x="45" y="331">Диапазон: [−(3ⁿ−1)/2 .. +(3ⁿ−1)/2]. Знак = старший ненулевой трит.</text>
+
+  <g transform="translate(45, 343)">
+    <rect x="0" y="0" width="125" height="48" class="tbl-alt"/>
+    <text class="mono-sm" x="62" y="18" text-anchor="middle">Вес: +9</text>
+    <text class="mono" x="62" y="38" text-anchor="middle" font-weight="bold">+ (1)</text>
+    <rect x="135" y="0" width="125" height="48" class="tbl-alt"/>
+    <text class="mono-sm" x="197" y="18" text-anchor="middle">Вес: +3</text>
+    <text class="mono" x="197" y="38" text-anchor="middle" font-weight="bold">− (−1)</text>
+    <rect x="270" y="0" width="125" height="48" class="tbl-alt"/>
+    <text class="mono-sm" x="332" y="18" text-anchor="middle">Вес: +1</text>
+    <text class="mono" x="332" y="38" text-anchor="middle" font-weight="bold">0 (0)</text>
+  </g>
+  <text class="mono" x="45" y="411">Значение: (+1)×9 + (−1)×3 + 0×1 = +6₁₀  (+−0₃)</text>
+  <text class="text-main" x="45" y="436">• Инверсия знака: замена всех «+» на «−» и «−» на «+».</text>
+  <text class="text-main" x="45" y="456">• Округление отбрасыванием младших тритов (без смещения).</text>
+
+  <!-- СЕКЦИЯ 02: ПРЕДСТАВЛЕНИЕ ДВОИЧНЫМИ ЧИСЛАМИ -->
+  <rect class="card" x="480" y="90" width="440" height="390"/>
+  <text class="card-header" x="500" y="122"><tspan class="sec-num">02.</tspan> Представление двоичными числами</text>
+  <line x1="500" y1="132" x2="900" y2="132" stroke="#e2e8f0" stroke-width="1.5"/>
+
+  <text class="text-main" x="500" y="154">1 трит (log₂3 ≈ 1.585 бит) кодируется парой бит (2 провода):</text>
+
+  <g transform="translate(500, 168)">
+    <rect x="0" y="0" width="95" height="32" class="tbl-head"/>
+    <text class="text-bold" x="47" y="21" text-anchor="middle">Трит (Sym)</text>
+    <rect x="95" y="0" width="100" height="32" class="tbl-head"/>
+    <text class="text-bold" x="145" y="21" text-anchor="middle">2-bit Binary</text>
+    <rect x="195" y="0" width="100" height="32" class="tbl-head"/>
+    <text class="text-bold" x="245" y="21" text-anchor="middle">Sign-Mag</text>
+    <rect x="295" y="0" width="105" height="32" class="tbl-head"/>
+    <text class="text-bold" x="347" y="21" text-anchor="middle">Pos / Neg</text>
+
+    <rect x="0" y="32" width="95" height="30" class="tbl-cell"/>
+    <text class="mono" x="47" y="52" text-anchor="middle">−1  (0)</text>
+    <rect x="95" y="32" width="100" height="30" class="tbl-cell"/>
+    <text class="mono" x="145" y="52" text-anchor="middle">00</text>
+    <rect x="195" y="32" width="100" height="30" class="tbl-cell"/>
+    <text class="mono" x="245" y="52" text-anchor="middle">11</text>
+    <rect x="295" y="32" width="105" height="30" class="tbl-cell"/>
+    <text class="mono" x="347" y="52" text-anchor="middle">01 (N=1)</text>
+
+    <rect x="0" y="62" width="95" height="30" class="tbl-alt"/>
+    <text class="mono" x="47" y="82" text-anchor="middle"> 0  (1)</text>
+    <rect x="95" y="62" width="100" height="30" class="tbl-alt"/>
+    <text class="mono" x="145" y="82" text-anchor="middle">01</text>
+    <rect x="195" y="62" width="100" height="30" class="tbl-alt"/>
+    <text class="mono" x="245" y="82" text-anchor="middle">00</text>
+    <rect x="295" y="62" width="105" height="30" class="tbl-alt"/>
+    <text class="mono" x="347" y="82" text-anchor="middle">00 (Z)</text>
+
+    <rect x="0" y="92" width="95" height="30" class="tbl-cell"/>
+    <text class="mono" x="47" y="112" text-anchor="middle">+1  (2)</text>
+    <rect x="95" y="92" width="100" height="30" class="tbl-cell"/>
+    <text class="mono" x="145" y="112" text-anchor="middle">10</text>
+    <rect x="195" y="92" width="100" height="30" class="tbl-cell"/>
+    <text class="mono" x="245" y="112" text-anchor="middle">01</text>
+    <rect x="295" y="92" width="105" height="30" class="tbl-cell"/>
+    <text class="mono" x="347" y="112" text-anchor="middle">10 (P=1)</text>
+  </g>
+
+  <rect class="badge-g" x="500" y="335" width="400" height="26"/>
+  <text class="text-bold" x="510" y="353">Плотная упаковка (Dense): 5 тритов → 8 бит (1 байт)</text>
+  <text class="text-main" x="500" y="380">• 3⁵ = 243 состояния ≤ 2⁸ = 256 (КПД ~95%).</text>
+  <text class="text-main" x="500" y="400">• 6 тритов («Сетунь») = 729 состояний → 10 бит (1024).</text>
+  <text class="mono" x="500" y="428">[T4..T0] ──► Codec (ROM/LUT) ──► Byte [7:0]</text>
+  <text class="text-main" x="500" y="454">В АЛУ — код Pos/Neg (11 = ошибка), в памяти — байт.</text>
+
+  <!-- СЕКЦИЯ 03: ТРОИЧНАЯ ЛОГИКА -->
+  <rect class="card" x="940" y="90" width="435" height="390"/>
+  <text class="card-header" x="960" y="122"><tspan class="sec-num">03.</tspan> Троичная логика (Вентили)</text>
+  <line x1="960" y1="132" x2="1355" y2="132" stroke="#e2e8f0" stroke-width="1.5"/>
+  <text class="text-main" x="960" y="153">Алгебра Лукасевича / Клини на множестве {−, 0, +}:</text>
+
+  <g transform="translate(960, 165)">
+    <rect x="0" y="0" width="75" height="26" class="tbl-head"/><text class="text-bold" x="37" y="17" text-anchor="middle">Вход A</text>
+    <rect x="75" y="0" width="105" height="26" class="tbl-head"/><text class="text-bold" x="127" y="17" text-anchor="middle">NOT (−A)</text>
+    <rect x="180" y="0" width="105" height="26" class="tbl-head"/><text class="text-bold" x="232" y="17" text-anchor="middle">INC (A⊕1)</text>
+    <rect x="285" y="0" width="110" height="26" class="tbl-head"/><text class="text-bold" x="340" y="17" text-anchor="middle">DEC (A⊖1)</text>
+
+    <rect x="0" y="26" width="75" height="24" class="tbl-cell"/><text class="mono" x="37" y="42" text-anchor="middle">−</text>
+    <rect x="75" y="26" width="105" height="24" class="tbl-cell"/><text class="mono" x="127" y="42" text-anchor="middle">+</text>
+    <rect x="180" y="26" width="105" height="24" class="tbl-cell"/><text class="mono" x="232" y="42" text-anchor="middle">0</text>
+    <rect x="285" y="26" width="110" height="24" class="tbl-cell"/><text class="mono" x="340" y="42" text-anchor="middle">+</text>
+
+    <rect x="0" y="50" width="75" height="24" class="tbl-alt"/><text class="mono" x="37" y="66" text-anchor="middle">0</text>
+    <rect x="75" y="50" width="105" height="24" class="tbl-alt"/><text class="mono" x="127" y="66" text-anchor="middle">0</text>
+    <rect x="180" y="50" width="105" height="24" class="tbl-alt"/><text class="mono" x="232" y="66" text-anchor="middle">+</text>
+    <rect x="285" y="50" width="110" height="24" class="tbl-alt"/><text class="mono" x="340" y="66" text-anchor="middle">−</text>
+
+    <rect x="0" y="74" width="75" height="24" class="tbl-cell"/><text class="mono" x="37" y="90" text-anchor="middle">+</text>
+    <rect x="75" y="74" width="105" height="24" class="tbl-cell"/><text class="mono" x="127" y="90" text-anchor="middle">−</text>
+    <rect x="180" y="74" width="105" height="24" class="tbl-cell"/><text class="mono" x="232" y="90" text-anchor="middle">−</text>
+    <rect x="285" y="74" width="110" height="24" class="tbl-cell"/><text class="mono" x="340" y="90" text-anchor="middle">0</text>
+  </g>
+
+  <text class="text-bold" x="960" y="288">Конъюнкция MIN(A, B) [И] и Дизъюнкция MAX(A, B) [ИЛИ]:</text>
+  <g transform="translate(960, 300)">
+    <text class="mono-sm" x="75" y="12" text-anchor="middle" font-weight="bold">MIN (A ∧ B)</text>
+    <rect x="0" y="18" width="38" height="24" class="tbl-head"/><text class="mono-sm" x="19" y="34" text-anchor="middle">A\B</text>
+    <rect x="38" y="18" width="38" height="24" class="tbl-head"/><text class="mono" x="57" y="34" text-anchor="middle">−</text>
+    <rect x="76" y="18" width="38" height="24" class="tbl-head"/><text class="mono" x="95" y="34" text-anchor="middle">0</text>
+    <rect x="114" y="18" width="38" height="24" class="tbl-head"/><text class="mono" x="133" y="34" text-anchor="middle">+</text>
+    <rect x="0" y="42" width="38" height="24" class="tbl-head"/><text class="mono" x="19" y="58" text-anchor="middle">−</text>
+    <rect x="38" y="42" width="38" height="24" class="tbl-cell"/><text class="mono" x="57" y="58" text-anchor="middle">−</text>
+    <rect x="76" y="42" width="38" height="24" class="tbl-cell"/><text class="mono" x="95" y="58" text-anchor="middle">−</text>
+    <rect x="114" y="42" width="38" height="24" class="tbl-cell"/><text class="mono" x="133" y="58" text-anchor="middle">−</text>
+    <rect x="0" y="66" width="38" height="24" class="tbl-head"/><text class="mono" x="19" y="82" text-anchor="middle">0</text>
+    <rect x="38" y="66" width="38" height="24" class="tbl-alt"/><text class="mono" x="57" y="82" text-anchor="middle">−</text>
+    <rect x="76" y="66" width="38" height="24" class="tbl-alt"/><text class="mono" x="95" y="82" text-anchor="middle">0</text>
+    <rect x="114" y="66" width="38" height="24" class="tbl-alt"/><text class="mono" x="133" y="82" text-anchor="middle">0</text>
+    <rect x="0" y="90" width="38" height="24" class="tbl-head"/><text class="mono" x="19" y="106" text-anchor="middle">+</text>
+    <rect x="38" y="90" width="38" height="24" class="tbl-cell"/><text class="mono" x="57" y="106" text-anchor="middle">−</text>
+    <rect x="76" y="90" width="38" height="24" class="tbl-cell"/><text class="mono" x="95" y="106" text-anchor="middle">0</text>
+    <rect x="114" y="90" width="38" height="24" class="tbl-cell"/><text class="mono" x="133" y="106" text-anchor="middle">+</text>
+  </g>
+
+  <g transform="translate(1165, 300)">
+    <text class="mono-sm" x="75" y="12" text-anchor="middle" font-weight="bold">MAX (A ∨ B)</text>
+    <rect x="0" y="18" width="38" height="24" class="tbl-head"/><text class="mono-sm" x="19" y="34" text-anchor="middle">A\B</text>
+    <rect x="38" y="18" width="38" height="24" class="tbl-head"/><text class="mono" x="57" y="34" text-anchor="middle">−</text>
+    <rect x="76" y="18" width="38" height="24" class="tbl-head"/><text class="mono" x="95" y="34" text-anchor="middle">0</text>
+    <rect x="114" y="18" width="38" height="24" class="tbl-head"/><text class="mono" x="133" y="34" text-anchor="middle">+</text>
+    <rect x="0" y="42" width="38" height="24" class="tbl-head"/><text class="mono" x="19" y="58" text-anchor="middle">−</text>
+    <rect x="38" y="42" width="38" height="24" class="tbl-cell"/><text class="mono" x="57" y="58" text-anchor="middle">−</text>
+    <rect x="76" y="42" width="38" height="24" class="tbl-cell"/><text class="mono" x="95" y="58" text-anchor="middle">0</text>
+    <rect x="114" y="42" width="38" height="24" class="tbl-cell"/><text class="mono" x="133" y="58" text-anchor="middle">+</text>
+    <rect x="0" y="66" width="38" height="24" class="tbl-head"/><text class="mono" x="19" y="82" text-anchor="middle">0</text>
+    <rect x="38" y="66" width="38" height="24" class="tbl-alt"/><text class="mono" x="57" y="82" text-anchor="middle">0</text>
+    <rect x="76" y="66" width="38" height="24" class="tbl-alt"/><text class="mono" x="95" y="82" text-anchor="middle">0</text>
+    <rect x="114" y="66" width="38" height="24" class="tbl-alt"/><text class="mono" x="133" y="82" text-anchor="middle">+</text>
+    <rect x="0" y="90" width="38" height="24" class="tbl-head"/><text class="mono" x="19" y="106" text-anchor="middle">+</text>
+    <rect x="38" y="90" width="38" height="24" class="tbl-cell"/><text class="mono" x="57" y="106" text-anchor="middle">+</text>
+    <rect x="76" y="90" width="38" height="24" class="tbl-cell"/><text class="mono" x="95" y="106" text-anchor="middle">+</text>
+    <rect x="114" y="90" width="38" height="24" class="tbl-cell"/><text class="mono" x="133" y="106" text-anchor="middle">+</text>
+  </g>
+  <text class="text-main" x="960" y="438">• Законы де Моргана: NOT(MIN(A,B)) = MAX(NOT A, NOT B).</text>
+  <text class="text-main" x="960" y="458">• Консенсус (ANY): выдаёт знак при совпадении, иначе «0».</text>
+
+
+  <!-- СЕКЦИЯ 04: ШКАЛА СООТВЕТСТВИЯ -->
+  <rect class="card" x="25" y="500" width="1350" height="205"/>
+  <text class="card-header" x="45" y="532"><tspan class="sec-num">04.</tspan> Сравнение беззнакового и симметричного (знакового) представления (2 трита)</text>
+  <line x1="45" y1="542" x2="1355" y2="542" stroke="#e2e8f0" stroke-width="1.5"/>
+  <g transform="translate(45, 562)">
+    <text class="text-bold" x="0" y="18" fill="#2563eb">Беззнаковое (Тр. б/з):</text>
+    <text class="text-main" x="0" y="38" fill="#2563eb">Десятичное (б/з):</text>
+    <text class="text-main" x="0" y="64" fill="#d97706">Десятичное (зн.):</text>
+    <text class="text-bold" x="0" y="84" fill="#d97706">Знаковое (Тр. зн.):</text>
+    <rect x="197" y="0" width="86" height="92" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text class="mono" x="240" y="18" text-anchor="middle" font-weight="bold">00</text><text class="mono" x="240" y="38" text-anchor="middle" fill="#2563eb">0</text><text class="mono" x="240" y="64" text-anchor="middle" fill="#d97706">-4</text><text class="mono" x="240" y="84" text-anchor="middle" font-weight="bold">--</text><rect x="283" y="0" width="86" height="92" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/><text class="mono" x="326" y="18" text-anchor="middle" font-weight="bold">01</text><text class="mono" x="326" y="38" text-anchor="middle" fill="#2563eb">1</text><text class="mono" x="326" y="64" text-anchor="middle" fill="#d97706">-3</text><text class="mono" x="326" y="84" text-anchor="middle" font-weight="bold">-0</text><rect x="369" y="0" width="86" height="92" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text class="mono" x="412" y="18" text-anchor="middle" font-weight="bold">02</text><text class="mono" x="412" y="38" text-anchor="middle" fill="#2563eb">2</text><text class="mono" x="412" y="64" text-anchor="middle" fill="#d97706">-2</text><text class="mono" x="412" y="84" text-anchor="middle" font-weight="bold">-+</text><rect x="455" y="0" width="86" height="92" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/><text class="mono" x="498" y="18" text-anchor="middle" font-weight="bold">10</text><text class="mono" x="498" y="38" text-anchor="middle" fill="#2563eb">3</text><text class="mono" x="498" y="64" text-anchor="middle" fill="#d97706">-1</text><text class="mono" x="498" y="84" text-anchor="middle" font-weight="bold">0-</text><rect x="541" y="0" width="86" height="92" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text class="mono" x="584" y="18" text-anchor="middle" font-weight="bold">11</text><text class="mono" x="584" y="38" text-anchor="middle" fill="#2563eb">4</text><text class="mono" x="584" y="64" text-anchor="middle" fill="#d97706">0</text><text class="mono" x="584" y="84" text-anchor="middle" font-weight="bold">00</text><rect x="627" y="0" width="86" height="92" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/><text class="mono" x="670" y="18" text-anchor="middle" font-weight="bold">12</text><text class="mono" x="670" y="38" text-anchor="middle" fill="#2563eb">5</text><text class="mono" x="670" y="64" text-anchor="middle" fill="#d97706">+1</text><text class="mono" x="670" y="84" text-anchor="middle" font-weight="bold">0+</text><rect x="713" y="0" width="86" height="92" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text class="mono" x="756" y="18" text-anchor="middle" font-weight="bold">20</text><text class="mono" x="756" y="38" text-anchor="middle" fill="#2563eb">6</text><text class="mono" x="756" y="64" text-anchor="middle" fill="#d97706">+2</text><text class="mono" x="756" y="84" text-anchor="middle" font-weight="bold">+-</text><rect x="799" y="0" width="86" height="92" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/><text class="mono" x="842" y="18" text-anchor="middle" font-weight="bold">21</text><text class="mono" x="842" y="38" text-anchor="middle" fill="#2563eb">7</text><text class="mono" x="842" y="64" text-anchor="middle" fill="#d97706">+3</text><text class="mono" x="842" y="84" text-anchor="middle" font-weight="bold">+0</text><rect x="885" y="0" width="86" height="92" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text class="mono" x="928" y="18" text-anchor="middle" font-weight="bold">22</text><text class="mono" x="928" y="38" text-anchor="middle" fill="#2563eb">8</text><text class="mono" x="928" y="64" text-anchor="middle" fill="#d97706">+4</text><text class="mono" x="928" y="84" text-anchor="middle" font-weight="bold">++</text>
+    <line x1="0" y1="46" x2="971" y2="46" stroke="#64748b" stroke-width="1.4" stroke-dasharray="4,3"/>
+  </g>
+  <g transform="translate(1055, 558)">
+    <rect x="0" y="0" width="300" height="126" class="badge-u"/>
+    <text class="text-bold" x="12" y="20">Единая 2-битная кодировка:</text>
+    <text class="mono-sm" x="12" y="40">• Беззн. 2 │ Знак + │ Код: 10</text>
+    <text class="mono-sm" x="12" y="56">• Беззн. 1 │ Знак 0 │ Код: 01</text>
+    <text class="mono-sm" x="12" y="72">• Беззн. 0 │ Знак − │ Код: 00</text>
+    <text class="text-main" x="12" y="94" font-size="12">Одинаковый 2-бит код (сдвиг +4 = 11₃):</text>
+    <text class="text-main" x="12" y="109" font-size="12">[0..8] ↔ [−4..+4] (код 11 — запрещён).</text>
+  </g>
+
+  <!-- СЕКЦИЯ 05: ЛОГИЧЕСКИЕ И АРХИТЕКТУРНЫЕ БЛОКИ -->
+  <rect class="card" x="25" y="725" width="1350" height="210"/>
+  <text class="card-header" x="45" y="757"><tspan class="sec-num">05.</tspan> Логические и архитектурные блоки троичной системы</text>
+  <line x1="45" y1="767" x2="1355" y2="767" stroke="#e2e8f0" stroke-width="1.5"/>
+
+  <g transform="translate(45, 782)">
+    <rect x="0" y="0" width="315" height="135" class="block-box"/>
+    <text class="text-bold" x="157" y="22" text-anchor="middle">Дешифратор трита (1-в-3 / T-Decoder)</text>
+    <text class="text-main" x="14" y="44">Перевод трита X в унитарный код (1-hot):</text>
+    <text class="mono-sm" x="14" y="64">• X_neg = 1 при X = −1</text>
+    <text class="mono-sm" x="14" y="82">• X_zer = 1 при X =  0</text>
+    <text class="mono-sm" x="14" y="100">• X_pos = 1 при X = +1</text>
+    <text class="text-main" x="14" y="122" fill="#6b21a8">База для синтеза любых таблиц LUT.</text>
+  </g>
+  <g transform="translate(376, 782)">
+    <rect x="0" y="0" width="315" height="135" class="block-box"/>
+    <text class="text-bold" x="157" y="22" text-anchor="middle">Троичный мультиплексор (MUX 3:1)</text>
+    <text class="text-main" x="14" y="44">Выбор ветви по входу S ∈ {−1, 0, +1}:</text>
+    <text class="mono-sm" x="14" y="66">  D₋ ──┐</text>
+    <text class="mono-sm" x="14" y="84">  D₀ ──┼──► [ MUX ] ──► Y = D_s</text>
+    <text class="mono-sm" x="14" y="102">  D₊ ──┘       ▲ (S)</text>
+    <text class="text-main" x="14" y="122" fill="#6b21a8">Аппаратное ветвление (&lt;, =, &gt;).</text>
+  </g>
+  <g transform="translate(708, 782)">
+    <rect x="0" y="0" width="315" height="135" class="block-box"/>
+    <text class="text-bold" x="157" y="22" text-anchor="middle">Троичный D-триггер (Trit-Flop)</text>
+    <text class="text-main" x="14" y="44">Хранение 1 трита по фронту CLK:</text>
+    <text class="mono-sm" x="14" y="66">  D [1:0] ──► [ FF_pos ] ──► Q [1:0]</text>
+    <text class="mono-sm" x="14" y="84">  CLK     ──► [ FF_neg ]</text>
+    <text class="mono-sm" x="14" y="102">  RST     ──► сброс в «0» (01)</text>
+    <text class="text-main" x="14" y="122" fill="#6b21a8">Реализуется на 2 бинарных триггерах.</text>
+  </g>
+  <g transform="translate(1040, 782)">
+    <rect x="0" y="0" width="315" height="135" class="block-box"/>
+    <text class="text-bold" x="157" y="22" text-anchor="middle">Компаратор и Троичный сдвиг</text>
+    <text class="text-main" x="14" y="44">• <tspan font-weight="bold">Компаратор (A ? B):</tspan> 1 трит: −, 0, +.</text>
+    <text class="text-main" x="14" y="66">• <tspan font-weight="bold">Сдвиги (умножение/деление на 3):</tspan></text>
+    <text class="mono-sm" x="20" y="86">X &lt;&lt; 1  ≡  X × 3</text>
+    <text class="mono-sm" x="20" y="104">X &gt;&gt; 1  ≡  round(X / 3) (без смещения)</text>
+    <text class="text-main" x="14" y="122" fill="#6b21a8">Отбрасывание тритов = округление.</text>
+  </g>
+
+  <!-- СЕКЦИЯ 06: ТАБЛИЦА ИСТИННОСТИ ТРОИЧНОГО СУММАТОРА -->
+  <rect class="card" x="25" y="955" width="1350" height="385"/>
+  <text class="card-header" x="45" y="987"><tspan class="sec-num">06.</tspan> Таблица истинности симметричного троичного сумматора (27 состояний)</text>
+  <line x1="45" y1="997" x2="1355" y2="997" stroke="#e2e8f0" stroke-width="1.5"/>
+  <text class="text-main" x="45" y="1015">Уравнение: A + B + Cin = 3·Cout + S   (перенос Cout ≠ 0 при |Σ| ≥ 2; слева Cin = −1, по центру Cin = 0, справа Cin = +1):</text>
+  <g transform="translate(45, 1025)">
+<rect x="0" y="0" width="414" height="24" class="tbl-head"/>
+<text class="text-bold" x="34" y="16" text-anchor="middle">A</text>
+<text class="text-bold" x="103" y="16" text-anchor="middle">B</text>
+<text class="text-bold" x="172" y="16" text-anchor="middle">Cin</text>
+<text class="text-bold" x="241" y="16" text-anchor="middle">S</text>
+<text class="text-bold" x="310" y="16" text-anchor="middle">Cout</text>
+<text class="text-bold" x="379" y="16" text-anchor="middle">Σ</text>
+<rect x="0" y="24" width="414" height="28" class="tbl-cell"/>
+<text class="mono" x="34" y="43" text-anchor="middle">−</text>
+<text class="mono" x="103" y="43" text-anchor="middle">−</text>
+<text class="mono" x="172" y="43" text-anchor="middle">−</text>
+<text class="mono" x="241" y="43" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="310" y="43" text-anchor="middle" fill="#2563eb" font-weight="bold">−</text>
+<text class="mono" x="379" y="43" text-anchor="middle">-3</text>
+<rect x="0" y="52" width="414" height="28" class="tbl-alt"/>
+<text class="mono" x="34" y="71" text-anchor="middle">−</text>
+<text class="mono" x="103" y="71" text-anchor="middle">0</text>
+<text class="mono" x="172" y="71" text-anchor="middle">−</text>
+<text class="mono" x="241" y="71" text-anchor="middle" fill="#2563eb" font-weight="bold">+</text>
+<text class="mono" x="310" y="71" text-anchor="middle" fill="#2563eb" font-weight="bold">−</text>
+<text class="mono" x="379" y="71" text-anchor="middle">-2</text>
+<rect x="0" y="80" width="414" height="28" class="tbl-cell"/>
+<text class="mono" x="34" y="99" text-anchor="middle">−</text>
+<text class="mono" x="103" y="99" text-anchor="middle">+</text>
+<text class="mono" x="172" y="99" text-anchor="middle">−</text>
+<text class="mono" x="241" y="99" text-anchor="middle" fill="#2563eb" font-weight="bold">−</text>
+<text class="mono" x="310" y="99" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="379" y="99" text-anchor="middle">-1</text>
+<rect x="0" y="108" width="414" height="28" class="tbl-alt"/>
+<text class="mono" x="34" y="127" text-anchor="middle">0</text>
+<text class="mono" x="103" y="127" text-anchor="middle">−</text>
+<text class="mono" x="172" y="127" text-anchor="middle">−</text>
+<text class="mono" x="241" y="127" text-anchor="middle" fill="#2563eb" font-weight="bold">+</text>
+<text class="mono" x="310" y="127" text-anchor="middle" fill="#2563eb" font-weight="bold">−</text>
+<text class="mono" x="379" y="127" text-anchor="middle">-2</text>
+<rect x="0" y="136" width="414" height="28" class="tbl-cell"/>
+<text class="mono" x="34" y="155" text-anchor="middle">0</text>
+<text class="mono" x="103" y="155" text-anchor="middle">0</text>
+<text class="mono" x="172" y="155" text-anchor="middle">−</text>
+<text class="mono" x="241" y="155" text-anchor="middle" fill="#2563eb" font-weight="bold">−</text>
+<text class="mono" x="310" y="155" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="379" y="155" text-anchor="middle">-1</text>
+<rect x="0" y="164" width="414" height="28" class="tbl-alt"/>
+<text class="mono" x="34" y="183" text-anchor="middle">0</text>
+<text class="mono" x="103" y="183" text-anchor="middle">+</text>
+<text class="mono" x="172" y="183" text-anchor="middle">−</text>
+<text class="mono" x="241" y="183" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="310" y="183" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="379" y="183" text-anchor="middle">0</text>
+<rect x="0" y="192" width="414" height="28" class="tbl-cell"/>
+<text class="mono" x="34" y="211" text-anchor="middle">+</text>
+<text class="mono" x="103" y="211" text-anchor="middle">−</text>
+<text class="mono" x="172" y="211" text-anchor="middle">−</text>
+<text class="mono" x="241" y="211" text-anchor="middle" fill="#2563eb" font-weight="bold">−</text>
+<text class="mono" x="310" y="211" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="379" y="211" text-anchor="middle">-1</text>
+<rect x="0" y="220" width="414" height="28" class="tbl-alt"/>
+<text class="mono" x="34" y="239" text-anchor="middle">+</text>
+<text class="mono" x="103" y="239" text-anchor="middle">0</text>
+<text class="mono" x="172" y="239" text-anchor="middle">−</text>
+<text class="mono" x="241" y="239" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="310" y="239" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="379" y="239" text-anchor="middle">0</text>
+<rect x="0" y="248" width="414" height="28" class="tbl-cell"/>
+<text class="mono" x="34" y="267" text-anchor="middle">+</text>
+<text class="mono" x="103" y="267" text-anchor="middle">+</text>
+<text class="mono" x="172" y="267" text-anchor="middle">−</text>
+<text class="mono" x="241" y="267" text-anchor="middle" fill="#2563eb" font-weight="bold">+</text>
+<text class="mono" x="310" y="267" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="379" y="267" text-anchor="middle">+1</text>
+</g>
+<g transform="translate(493, 1025)">
+<rect x="0" y="0" width="414" height="24" class="tbl-head"/>
+<text class="text-bold" x="34" y="16" text-anchor="middle">A</text>
+<text class="text-bold" x="103" y="16" text-anchor="middle">B</text>
+<text class="text-bold" x="172" y="16" text-anchor="middle">Cin</text>
+<text class="text-bold" x="241" y="16" text-anchor="middle">S</text>
+<text class="text-bold" x="310" y="16" text-anchor="middle">Cout</text>
+<text class="text-bold" x="379" y="16" text-anchor="middle">Σ</text>
+<rect x="0" y="24" width="414" height="28" class="tbl-cell"/>
+<text class="mono" x="34" y="43" text-anchor="middle">−</text>
+<text class="mono" x="103" y="43" text-anchor="middle">−</text>
+<text class="mono" x="172" y="43" text-anchor="middle">0</text>
+<text class="mono" x="241" y="43" text-anchor="middle" fill="#2563eb" font-weight="bold">+</text>
+<text class="mono" x="310" y="43" text-anchor="middle" fill="#2563eb" font-weight="bold">−</text>
+<text class="mono" x="379" y="43" text-anchor="middle">-2</text>
+<rect x="0" y="52" width="414" height="28" class="tbl-alt"/>
+<text class="mono" x="34" y="71" text-anchor="middle">−</text>
+<text class="mono" x="103" y="71" text-anchor="middle">0</text>
+<text class="mono" x="172" y="71" text-anchor="middle">0</text>
+<text class="mono" x="241" y="71" text-anchor="middle" fill="#2563eb" font-weight="bold">−</text>
+<text class="mono" x="310" y="71" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="379" y="71" text-anchor="middle">-1</text>
+<rect x="0" y="80" width="414" height="28" class="tbl-cell"/>
+<text class="mono" x="34" y="99" text-anchor="middle">−</text>
+<text class="mono" x="103" y="99" text-anchor="middle">+</text>
+<text class="mono" x="172" y="99" text-anchor="middle">0</text>
+<text class="mono" x="241" y="99" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="310" y="99" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="379" y="99" text-anchor="middle">0</text>
+<rect x="0" y="108" width="414" height="28" class="tbl-alt"/>
+<text class="mono" x="34" y="127" text-anchor="middle">0</text>
+<text class="mono" x="103" y="127" text-anchor="middle">−</text>
+<text class="mono" x="172" y="127" text-anchor="middle">0</text>
+<text class="mono" x="241" y="127" text-anchor="middle" fill="#2563eb" font-weight="bold">−</text>
+<text class="mono" x="310" y="127" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="379" y="127" text-anchor="middle">-1</text>
+<rect x="0" y="136" width="414" height="28" class="tbl-cell"/>
+<text class="mono" x="34" y="155" text-anchor="middle">0</text>
+<text class="mono" x="103" y="155" text-anchor="middle">0</text>
+<text class="mono" x="172" y="155" text-anchor="middle">0</text>
+<text class="mono" x="241" y="155" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="310" y="155" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="379" y="155" text-anchor="middle">0</text>
+<rect x="0" y="164" width="414" height="28" class="tbl-alt"/>
+<text class="mono" x="34" y="183" text-anchor="middle">0</text>
+<text class="mono" x="103" y="183" text-anchor="middle">+</text>
+<text class="mono" x="172" y="183" text-anchor="middle">0</text>
+<text class="mono" x="241" y="183" text-anchor="middle" fill="#2563eb" font-weight="bold">+</text>
+<text class="mono" x="310" y="183" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="379" y="183" text-anchor="middle">+1</text>
+<rect x="0" y="192" width="414" height="28" class="tbl-cell"/>
+<text class="mono" x="34" y="211" text-anchor="middle">+</text>
+<text class="mono" x="103" y="211" text-anchor="middle">−</text>
+<text class="mono" x="172" y="211" text-anchor="middle">0</text>
+<text class="mono" x="241" y="211" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="310" y="211" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="379" y="211" text-anchor="middle">0</text>
+<rect x="0" y="220" width="414" height="28" class="tbl-alt"/>
+<text class="mono" x="34" y="239" text-anchor="middle">+</text>
+<text class="mono" x="103" y="239" text-anchor="middle">0</text>
+<text class="mono" x="172" y="239" text-anchor="middle">0</text>
+<text class="mono" x="241" y="239" text-anchor="middle" fill="#2563eb" font-weight="bold">+</text>
+<text class="mono" x="310" y="239" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="379" y="239" text-anchor="middle">+1</text>
+<rect x="0" y="248" width="414" height="28" class="tbl-cell"/>
+<text class="mono" x="34" y="267" text-anchor="middle">+</text>
+<text class="mono" x="103" y="267" text-anchor="middle">+</text>
+<text class="mono" x="172" y="267" text-anchor="middle">0</text>
+<text class="mono" x="241" y="267" text-anchor="middle" fill="#2563eb" font-weight="bold">−</text>
+<text class="mono" x="310" y="267" text-anchor="middle" fill="#2563eb" font-weight="bold">+</text>
+<text class="mono" x="379" y="267" text-anchor="middle">+2</text>
+</g>
+<g transform="translate(941, 1025)">
+<rect x="0" y="0" width="414" height="24" class="tbl-head"/>
+<text class="text-bold" x="34" y="16" text-anchor="middle">A</text>
+<text class="text-bold" x="103" y="16" text-anchor="middle">B</text>
+<text class="text-bold" x="172" y="16" text-anchor="middle">Cin</text>
+<text class="text-bold" x="241" y="16" text-anchor="middle">S</text>
+<text class="text-bold" x="310" y="16" text-anchor="middle">Cout</text>
+<text class="text-bold" x="379" y="16" text-anchor="middle">Σ</text>
+<rect x="0" y="24" width="414" height="28" class="tbl-cell"/>
+<text class="mono" x="34" y="43" text-anchor="middle">−</text>
+<text class="mono" x="103" y="43" text-anchor="middle">−</text>
+<text class="mono" x="172" y="43" text-anchor="middle">+</text>
+<text class="mono" x="241" y="43" text-anchor="middle" fill="#2563eb" font-weight="bold">−</text>
+<text class="mono" x="310" y="43" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="379" y="43" text-anchor="middle">-1</text>
+<rect x="0" y="52" width="414" height="28" class="tbl-alt"/>
+<text class="mono" x="34" y="71" text-anchor="middle">−</text>
+<text class="mono" x="103" y="71" text-anchor="middle">0</text>
+<text class="mono" x="172" y="71" text-anchor="middle">+</text>
+<text class="mono" x="241" y="71" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="310" y="71" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="379" y="71" text-anchor="middle">0</text>
+<rect x="0" y="80" width="414" height="28" class="tbl-cell"/>
+<text class="mono" x="34" y="99" text-anchor="middle">−</text>
+<text class="mono" x="103" y="99" text-anchor="middle">+</text>
+<text class="mono" x="172" y="99" text-anchor="middle">+</text>
+<text class="mono" x="241" y="99" text-anchor="middle" fill="#2563eb" font-weight="bold">+</text>
+<text class="mono" x="310" y="99" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="379" y="99" text-anchor="middle">+1</text>
+<rect x="0" y="108" width="414" height="28" class="tbl-alt"/>
+<text class="mono" x="34" y="127" text-anchor="middle">0</text>
+<text class="mono" x="103" y="127" text-anchor="middle">−</text>
+<text class="mono" x="172" y="127" text-anchor="middle">+</text>
+<text class="mono" x="241" y="127" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="310" y="127" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="379" y="127" text-anchor="middle">0</text>
+<rect x="0" y="136" width="414" height="28" class="tbl-cell"/>
+<text class="mono" x="34" y="155" text-anchor="middle">0</text>
+<text class="mono" x="103" y="155" text-anchor="middle">0</text>
+<text class="mono" x="172" y="155" text-anchor="middle">+</text>
+<text class="mono" x="241" y="155" text-anchor="middle" fill="#2563eb" font-weight="bold">+</text>
+<text class="mono" x="310" y="155" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="379" y="155" text-anchor="middle">+1</text>
+<rect x="0" y="164" width="414" height="28" class="tbl-alt"/>
+<text class="mono" x="34" y="183" text-anchor="middle">0</text>
+<text class="mono" x="103" y="183" text-anchor="middle">+</text>
+<text class="mono" x="172" y="183" text-anchor="middle">+</text>
+<text class="mono" x="241" y="183" text-anchor="middle" fill="#2563eb" font-weight="bold">−</text>
+<text class="mono" x="310" y="183" text-anchor="middle" fill="#2563eb" font-weight="bold">+</text>
+<text class="mono" x="379" y="183" text-anchor="middle">+2</text>
+<rect x="0" y="192" width="414" height="28" class="tbl-cell"/>
+<text class="mono" x="34" y="211" text-anchor="middle">+</text>
+<text class="mono" x="103" y="211" text-anchor="middle">−</text>
+<text class="mono" x="172" y="211" text-anchor="middle">+</text>
+<text class="mono" x="241" y="211" text-anchor="middle" fill="#2563eb" font-weight="bold">+</text>
+<text class="mono" x="310" y="211" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="379" y="211" text-anchor="middle">+1</text>
+<rect x="0" y="220" width="414" height="28" class="tbl-alt"/>
+<text class="mono" x="34" y="239" text-anchor="middle">+</text>
+<text class="mono" x="103" y="239" text-anchor="middle">0</text>
+<text class="mono" x="172" y="239" text-anchor="middle">+</text>
+<text class="mono" x="241" y="239" text-anchor="middle" fill="#2563eb" font-weight="bold">−</text>
+<text class="mono" x="310" y="239" text-anchor="middle" fill="#2563eb" font-weight="bold">+</text>
+<text class="mono" x="379" y="239" text-anchor="middle">+2</text>
+<rect x="0" y="248" width="414" height="28" class="tbl-cell"/>
+<text class="mono" x="34" y="267" text-anchor="middle">+</text>
+<text class="mono" x="103" y="267" text-anchor="middle">+</text>
+<text class="mono" x="172" y="267" text-anchor="middle">+</text>
+<text class="mono" x="241" y="267" text-anchor="middle" fill="#2563eb" font-weight="bold">0</text>
+<text class="mono" x="310" y="267" text-anchor="middle" fill="#2563eb" font-weight="bold">+</text>
+<text class="mono" x="379" y="267" text-anchor="middle">+3</text>
+</g>
+  <text class="text-main" x="45" y="1325">Примечание: при симметричном кодировании перенос Cout равен знаку большинства входов (консенсусу пары одинаковых ненулевых тритов).</text>
+
+  <!-- СЕКЦИЯ 07: ПЛАВАЮЩАЯ ТОЧКА -->
+  <rect class="card" x="25" y="1360" width="1350" height="255"/>
+  <text class="card-header" x="45" y="1392"><tspan class="sec-num">07.</tspan> Троичная плавающая точка (Ternary Floating-Point)</text>
+  <line x1="45" y1="1402" x2="1355" y2="1402" stroke="#e2e8f0" stroke-width="1.5"/>
+
+  <rect class="badge-p" x="45" y="1416" width="635" height="28"/>
+  <text class="text-bold" x="57" y="1435">Формула:  X = M × 3ᴱ   (отдельный трит знака S не требуется!)</text>
+  <text class="text-main" x="45" y="1464">Знак числа задаётся <tspan font-weight="bold">старшим ненулевым тритом мантиссы M</tspan>:</text>
+
+  <g transform="translate(45, 1478)">
+    <rect x="0" y="0" width="225" height="56" class="badge-s"/>
+    <text class="text-bold" x="112" y="21" text-anchor="middle">Порядок E (Exponent)</text>
+    <text class="mono-sm" x="112" y="40" text-anchor="middle">eₖ₋₁ ... e₁ e₀ (симметр., bias=0)</text>
+    <rect x="235" y="0" width="400" height="56" class="badge-u"/>
+    <text class="text-bold" x="435" y="21" text-anchor="middle">Мантисса M (Significand)</text>
+    <text class="mono-sm" x="435" y="40" text-anchor="middle">m₀ . m₋₁ m₋₂ ... m₋ₚ  (m₀ ∈ {−1, +1})</text>
+  </g>
+  <text class="text-main" x="45" y="1560">• <tspan font-weight="bold">Инверсия знака (−X):</tspan> простая инверсия всех тритов мантиссы M.</text>
+  <text class="text-main" x="45" y="1582">• <tspan font-weight="bold">Число 0:</tspan> все триты мантиссы M = 0 (особые коды NaN / ±Inf — при запрещ. тритах).</text>
+
+  <rect x="705" y="1416" width="650" height="176" class="tbl-alt"/>
+  <text class="text-bold" x="722" y="1438">Пример 18-тритного формата (6 тритов E + 12 тритов M):</text>
+  <text class="text-main" x="722" y="1460">• <tspan font-weight="bold">Порядок E (6 тритов):</tspan> диапазон [−364 .. +364] без смещения.</text>
+  <text class="text-main" x="722" y="1480">• <tspan font-weight="bold">Мантисса M (12 тритов):</tspan> точность 3¹² ≈ 5.31×10⁵ (≈ 19 бит, ~5.7 знач. цифр).</text>
+  <line x1="722" y1="1494" x2="1338" y2="1494" stroke="#cbd5e1" stroke-width="1"/>
+  <text class="text-bold" x="722" y="1514">Декодирование числа:  E = (0 + −)₃ = +2,   M = (+ . − 0 +)₃</text>
+  <text class="mono-sm" x="722" y="1536">• M = (+1)·3⁰ + (−1)·3⁻¹ + (0)·3⁻² + (+1)·3⁻³ = 1 − 1/3 + 1/27 = 19/27</text>
+  <text class="mono-sm" x="722" y="1556">• X = M × 3² = (19/27) × 9 = 19/3 = +6.(3)₁₀</text>
+  <text class="text-main" x="722" y="1578" fill="#6b21a8">• Округление отбрасыванием младших тритов происходит без смещения.</text>
+</svg>

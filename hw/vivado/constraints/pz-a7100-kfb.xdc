@@ -15,11 +15,15 @@ set_property -dict { PACKAGE_PIN T4 IOSTANDARD DIFF_SSTL15 } [get_ports { sys_cl
 set_property -dict { PACKAGE_PIN V20 IOSTANDARD LVCMOS33 } [get_ports { sys_rst_n }]
 
 # USB-UART (CP2102, Bank 14)
-set_property -dict { PACKAGE_PIN V18 IOSTANDARD LVCMOS33 } [get_ports { uart_cdu_txd }]
-set_property -dict { PACKAGE_PIN V19 IOSTANDARD LVCMOS33 } [get_ports { uart_cdu_rxd }]
+#set_property -dict { PACKAGE_PIN V18 IOSTANDARD LVCMOS33 } [get_ports { uart_cdu_txd }]
+#set_property -dict { PACKAGE_PIN V19 IOSTANDARD LVCMOS33 } [get_ports { uart_cdu_rxd }]
+set_property -dict { PACKAGE_PIN H15 IOSTANDARD LVCMOS33 } [get_ports { uart_cdu_txd }]
+set_property -dict { PACKAGE_PIN J15 IOSTANDARD LVCMOS33 } [get_ports { uart_cdu_rxd }]
 # CPU UART
-set_property -dict { PACKAGE_PIN Y16  IOSTANDARD LVCMOS33 } [get_ports { uart_cpu_txd }]
-set_property -dict { PACKAGE_PIN AA16 IOSTANDARD LVCMOS33 } [get_ports { uart_cpu_rxd }]
+#set_property -dict { PACKAGE_PIN Y16  IOSTANDARD LVCMOS33 } [get_ports { uart_cpu_txd }]
+#set_property -dict { PACKAGE_PIN AA16 IOSTANDARD LVCMOS33 } [get_ports { uart_cpu_rxd }]
+set_property -dict { PACKAGE_PIN G18  IOSTANDARD LVCMOS33 } [get_ports { uart_cpu_txd }]
+set_property -dict { PACKAGE_PIN G17 IOSTANDARD LVCMOS33 } [get_ports { uart_cpu_rxd }]
 
 
 # Светодиоды (LED1..LED5, Bank 14)
