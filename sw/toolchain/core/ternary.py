@@ -106,3 +106,10 @@ def decode_setun_fp_pair(mant_word: int, exp_word: int) -> tuple[float, float, i
     mant_f = mant_raw / POW3[15]
     val = mant_f * (3.0 ** exp_val) if -60 <= exp_val <= 60 else float("inf")
     return val, mant_f, exp_val
+
+def word_idx_to_axi_addr(idx: int) -> int:
+    u, packed = idx, 0
+    for b in range(4):
+        packed |= (u % 243) << (b * 8)
+        u //= 243
+    return (packed << 2) & 0xFFFFFFFF

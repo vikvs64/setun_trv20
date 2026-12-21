@@ -6,7 +6,7 @@ set viv_root   "$repo_root/hw/vivado"
 puts "=== Vivado Sandbox Build (Pure Verilog): BOARD=$board_name, PART=$part_name ==="
 create_project -force trv20_soc . -part $part_name
 
-set rtl_files [glob -nocomplain "$repo_root/hw/rtl/*.sv" "$repo_root/hw/rtl/*.v" "$repo_root/hw/rtl/*.mem"]
+set rtl_files [glob -nocomplain "$repo_root/hw/rtl/*.sv" "$repo_root/hw/rtl/*.v" "$repo_root/hw/rtl/lib/*.v" "$repo_root/hw/rtl/*.mem"]
 if {[llength $rtl_files] > 0} { add_files -norecurse $rtl_files }
 
 set xdc_file "$viv_root/constraints/${board_name}.xdc"

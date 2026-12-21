@@ -27,6 +27,7 @@ create_bd_cell -type module -reference trv20_cpu trv20_cpu_0
 # 3. Прямая 20-тритная шина T-Bus-20: CPU <-> T-Bus-20 Adapter
 foreach sig {tbus_out tbus_in tbus_err tbus_as tbus_we tbus_valid tbus_ready} {
     connect_bd_net [get_bd_pins trv20_cpu_0/$sig] [get_bd_pins trv20_tbus_adapter_0/$sig]
+    connect_bd_net [get_bd_pins trv20_cdu_0/cdu_$sig] [get_bd_pins trv20_tbus_adapter_0/cdu_$sig]
 }
 connect_bd_intf_net [get_bd_intf_pins trv20_cdu_0/m_cpu] [get_bd_intf_pins trv20_cpu_0/s_axi_dbg]
 
@@ -41,7 +42,7 @@ connect_bd_intf_net [get_bd_intf_pins trv20_cdu_0/m_axis_tx] [get_bd_intf_pins u
 
 # 5. Стандартный AXI SmartConnect (T-Bus Adapter + CDU Mem + JTAG -> BRAM 64 КБ + UART + GPIO)
 create_bd_cell -type ip -vlnv xilinx.com:ip:smartconnect:1.0 smartconnect_0
-set_property -dict [list CONFIG.NUM_SI {3} CONFIG.NUM_MI {3}] [get_bd_cells smartconnect_0]
+set_property -dict [list CONFIG.NUM_SI {2} CONFIG.NUM_MI {3}] [get_bd_cells smartconnect_0]
 create_bd_cell -type ip -vlnv xilinx.com:ip:jtag_axi:1.2 jtag_axi_0
 
 create_bd_cell -type ip -vlnv xilinx.com:ip:blk_mem_gen:8.4 blk_mem_gen_0
@@ -86,14 +87,13 @@ connect_bd_net $ic_rst [get_bd_pins smartconnect_0/aresetn]
 
 # 7. Соединения SmartConnect и карта адресов (BRAM = 0x79790000 / 0x00000000, Perif = 0x01000000)
 connect_bd_intf_net [get_bd_intf_pins trv20_tbus_adapter_0/m_axi] [get_bd_intf_pins smartconnect_0/S00_AXI]
-connect_bd_intf_net [get_bd_intf_pins trv20_cdu_0/m_axi_mem] [get_bd_intf_pins smartconnect_0/S01_AXI]
-connect_bd_intf_net [get_bd_intf_pins jtag_axi_0/M_AXI] [get_bd_intf_pins smartconnect_0/S02_AXI]
+connect_bd_intf_net [get_bd_intf_pins jtag_axi_0/M_AXI] [get_bd_intf_pins smartconnect_0/S01_AXI]
 connect_bd_intf_net [get_bd_intf_pins smartconnect_0/M00_AXI] [get_bd_intf_pins axi_bram_ctrl_0/S_AXI]
 connect_bd_intf_net [get_bd_intf_pins smartconnect_0/M01_AXI] [get_bd_intf_pins axi_uartlite_0/S_AXI]
 connect_bd_intf_net [get_bd_intf_pins smartconnect_0/M02_AXI] [get_bd_intf_pins axi_gpio_0/S_AXI]
 
 assign_bd_address
-foreach space {/trv20_tbus_adapter_0/m_axi /trv20_cdu_0/m_axi_mem /jtag_axi_0/Data} {
+foreach space {/trv20_tbus_adapter_0/m_axi /jtag_axi_0/Data} {
     set_property offset 0x00000000 [get_bd_addr_segs "$space/SEG_axi_bram_ctrl_0_Mem0"]
     set_property range  64K        [get_bd_addr_segs "$space/SEG_axi_bram_ctrl_0_Mem0"]
     set_property offset 0x00010000 [get_bd_addr_segs "$space/SEG_axi_gpio_0_Reg"]

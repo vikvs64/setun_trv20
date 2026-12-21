@@ -1,5 +1,5 @@
 import struct
-from ..core.ternary import trits_to_int, int_to_trits, pack_word_from_trits, unpack_word_to_trits, format_trits20, decode_trv20_float, decode_setun_fp_pair
+from ..core.ternary import word_idx_to_axi_addr, trits_to_int, int_to_trits, pack_word_from_trits, unpack_word_to_trits, format_trits20, decode_trv20_float, decode_setun_fp_pair
 from ..core.isa import REG_ABI
 from .backend import SdbTarget
 
@@ -76,7 +76,7 @@ class FpgaUartTarget(SdbTarget):
             while len(chunk) < 16 and (idx + len(chunk)) < len(addrs) and addrs[idx + len(chunk)] == st_a + len(chunk):
                 chunk.append(mem[st_a + len(chunk)])
             words_hex = " ".join(f"{w & 0xFFFFFFFF:08X}" for w in chunk)
-            self._cmd(f"WM {st_a * 4:X} {words_hex}\n".encode("ascii"))
+            self._cmd(f"WM {word_idx_to_axi_addr(st_a):X} {words_hex}\n".encode("ascii"))
             idx += len(chunk)
         self.cached_mem = dict(mem)
 
@@ -102,14 +102,14 @@ class FpgaUartTarget(SdbTarget):
         res = {}
         for off in range(0, count, 16):
             n = min(16, count - off)
-            resp = self._cmd(f"DM {(start_addr + off) * 4:X} {n:X}\n".encode("ascii"))
+            resp = self._cmd(f"DM {word_idx_to_axi_addr(start_addr + off):X} {n:X}\n".encode("ascii"))
             words = [int(t, 16) for t in resp.split() if len(t) == 8]
             for i, w in enumerate(words):
                 res[start_addr + off + i] = w; self.cached_mem[start_addr + off + i] = w
         return res
 
     def write_mem(self, addr: int, word: int) -> None:
-        self._cmd(f"WM {addr * 4:X} {word & 0xFFFFFFFF:08X}\n".encode("ascii"))
+        self._cmd(f"WM {word_idx_to_axi_addr(addr):X} {word & 0xFFFFFFFF:08X}\n".encode("ascii"))
         self.cached_mem[addr] = word & 0xFFFFFFFF
 
     def send_uart_rx(self, text: str) -> None: pass

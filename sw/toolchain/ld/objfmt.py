@@ -1,6 +1,7 @@
 import json
 import struct
 import zlib
+from ..core.ternary import word_idx_to_axi_addr
 from pathlib import Path
 
 TRV_MAGIC = b"TRV\x01"
@@ -65,7 +66,7 @@ def export_intel_hex(mem: dict[int, int]) -> str:
     lines: list[str] = []
     cur_hi = None
     for w_addr in sorted(mem.keys()):
-        b_addr = (w_addr << 2) & 0xFFFFFFFF
+        b_addr = word_idx_to_axi_addr(w_addr)
         hi = (b_addr >> 16) & 0xFFFF
         if hi != cur_hi:
             cur_hi = hi
