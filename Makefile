@@ -1,6 +1,7 @@
 SHELL := /bin/bash
 BOARD ?= pz-a7100-kfb
 VER ?= 2022.2
+TB ?= tb_soc_gtb
 export LANG := en_US
 export LC_ALL := en_US.UTF-8
 
@@ -19,29 +20,29 @@ else ifeq ($(BOARD),kintex325t)
 else
 	$(error Неизвестная плата BOARD=$(BOARD). Используйте pz-a7100-kfb, artix100t, artix50t, kintex325t)
 endif
-export BOARD PART CLK_PERIOD
+export BOARD PART CLK_PERIOD TB
 
 CHECK_ENV = @which vivado >/dev/null 2>&1 || { echo "Ошибка: окружение Xilinx не активно! Выполните: make env VER=$(VER)"; exit 1; }
-HLS_RUN = $(shell if command -v vitis-run >/dev/null 2>&1; then echo "vitis-run --mode hls --tcl"; else echo "vitis_hls -f"; fi)
 
-.PHONY: help all env hls-proj hls-gui hls-csim hls vivado vivado-gui bitstream save-bd program clean web
-.DEFAULT_GOAL := help
-
+.PHONY: help all env vivado vivado-gui sim waves bitstream save-bd program clean web
 .DEFAULT_GOAL := help
 all: vivado
 
 help:
-	@echo "" 
+	@echo ""
 	@echo "Основные команды проекта setun_trv20 (BOARD=$(BOARD), VER=$(VER)):"
 	@echo "  make env          - активация окружения Xilinx Vivado/Vitis"
 	@echo "  make vivado       - развёртывание и синтез проекта Vivado в sandbox/"
 	@echo "  make vivado-gui   - открытие проекта Vivado в графическом режиме"
+	@echo "  make sim          - поведенческая симуляция GTB (TB=$(TB)) с записью .wdb"
+	@echo "  make waves        - открытие сохранённых вэйвформ (.wdb) в xsim GUI"
 	@echo "  make bitstream    - сборка прошивки (.bit) в пакетном режиме"
 	@echo "  make save-bd      - сохранение изменений Block Design в scripts/"
 	@echo "  make program      - прошивка и прогон аппаратного теста на плате"
 	@echo "  make clean        - полная очистка песочницы и логов"
 	@echo "  make web          - запуск веб-сервера/интерфейса отладки"
-	@echo "" 
+	@echo ""
+
 env:
 	@bash --rcfile <(cat ~/.bashrc; echo 'source $(CURDIR)/scripts/env_xilinx $(VER); export PS1="(Xilinx $(VER)) "$$PS1')
 
@@ -53,6 +54,14 @@ vivado:
 vivado-gui:
 	$(CHECK_ENV)
 	export XILINX_VIVADO_DISABLE_WEBTALK=1 SWT_GTK3=0 && cd sandbox/vivado_proj && vivado trv20_soc.xpr &
+
+sim:
+	$(CHECK_ENV)
+	cd sandbox/vivado_proj && vivado -mode batch -source ../../scripts/run_sim.tcl
+
+waves:
+	$(CHECK_ENV)
+	export XILINX_VIVADO_DISABLE_WEBTALK=1 SWT_GTK3=0 && cd sandbox/vivado_proj/trv20_soc.sim/sim_1/behav/xsim && xsim --gui $(TB)_behav.wdb &
 
 bitstream:
 	$(CHECK_ENV)

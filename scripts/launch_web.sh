@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+cd "$(dirname "$0")/.." || exit 1
 echo "=== Проверка прошивки ПЛИС ==="
 tail -n 10 response.txt 2>/dev/null || true
 
