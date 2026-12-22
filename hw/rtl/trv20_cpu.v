@@ -1,28 +1,47 @@
+/**
+ * @file trv20_cpu.v
+ * @brief Процессорное ядро ЭВМ Сетунь TRV20 (20-тритная архитектура с одно- и двухслотовыми командами).
+ */
 `timescale 1ns / 1ps
 `default_nettype none
 
+/** @brief Троичное процессорное ядро TRV20 с интерфейсом шины T-Bus-20 и отладочным портом AXI4-Lite. */
 module trv20_cpu (
     (* X_INTERFACE_PARAMETER = "ASSOCIATED_BUSIF s_axi_dbg, ASSOCIATED_RESET ap_rst_n" *)
-    input  wire        ap_clk,
-    input  wire        ap_rst_n,
-    input  wire [6:0]  s_axi_dbg_AWADDR,  input  wire s_axi_dbg_AWVALID, output reg  s_axi_dbg_AWREADY,
-    input  wire [31:0] s_axi_dbg_WDATA,   input  wire [3:0] s_axi_dbg_WSTRB, input wire s_axi_dbg_WVALID, output reg s_axi_dbg_WREADY,
-    output wire [1:0]  s_axi_dbg_BRESP,   output reg  s_axi_dbg_BVALID,  input  wire s_axi_dbg_BREADY,
-    input  wire [6:0]  s_axi_dbg_ARADDR,  input  wire s_axi_dbg_ARVALID, output reg  s_axi_dbg_ARREADY,
-    output reg  [31:0] s_axi_dbg_RDATA,   output wire [1:0] s_axi_dbg_RRESP, output reg s_axi_dbg_RVALID, input wire s_axi_dbg_RREADY,
-    output reg  [39:0] tbus_out,
-    input  wire [39:0] tbus_in,
-    input  wire [3:0]  tbus_err,
-    output reg         tbus_as,
-    output reg         tbus_we,
-    output reg         tbus_valid,
-    input  wire        tbus_ready,
-    output wire [4:0]  led_pos,
-    output wire [4:0]  led_neg
+    input  wire        ap_clk,            ///< Системный тактовый сигнал
+    input  wire        ap_rst_n,          ///< Асинхронный сброс активным низким уровнем
+    input  wire [6:0]  s_axi_dbg_AWADDR,  ///< AXI4-Lite Debug: адрес записи регистра отладки
+    input  wire        s_axi_dbg_AWVALID, ///< AXI4-Lite Debug: валидность адреса записи
+    output reg         s_axi_dbg_AWREADY, ///< AXI4-Lite Debug: готовность принять адрес записи
+    input  wire [31:0] s_axi_dbg_WDATA,   ///< AXI4-Lite Debug: данные записи отладчика
+    input  wire [3:0]  s_axi_dbg_WSTRB,   ///< AXI4-Lite Debug: маска байтов записи
+    input  wire        s_axi_dbg_WVALID,  ///< AXI4-Lite Debug: валидность данных записи
+    output reg         s_axi_dbg_WREADY,  ///< AXI4-Lite Debug: готовность принять данные записи
+    output wire [1:0]  s_axi_dbg_BRESP,   ///< AXI4-Lite Debug: статус ответа на запись
+    output reg         s_axi_dbg_BVALID,  ///< AXI4-Lite Debug: валидность ответа на запись
+    input  wire        s_axi_dbg_BREADY,  ///< AXI4-Lite Debug: готовность отладчика принять ответ
+    input  wire [6:0]  s_axi_dbg_ARADDR,  ///< AXI4-Lite Debug: адрес чтения регистра состояния CPU
+    input  wire        s_axi_dbg_ARVALID, ///< AXI4-Lite Debug: валидность адреса чтения
+    output reg         s_axi_dbg_ARREADY, ///< AXI4-Lite Debug: готовность принять адрес чтения
+    output reg  [31:0] s_axi_dbg_RDATA,   ///< AXI4-Lite Debug: прочитанное значение (PC, регистр, статус)
+    output wire [1:0]  s_axi_dbg_RRESP,   ///< AXI4-Lite Debug: статус ответа на чтение
+    output reg         s_axi_dbg_RVALID,  ///< AXI4-Lite Debug: валидность данных чтения
+    input  wire        s_axi_dbg_RREADY,  ///< AXI4-Lite Debug: готовность отладчика принять данные
+    output reg  [39:0] tbus_out,          ///< T-Bus-20: выходная шина адреса/данных
+    input  wire [39:0] tbus_in,           ///< T-Bus-20: входная шина прочитанных инструкций/данных
+    input  wire [3:0]  tbus_err,          ///< T-Bus-20: код ошибки шинной транзакции
+    output reg         tbus_as,           ///< T-Bus-20: строб фазы адреса (1 — адрес, 0 — данные)
+    output reg         tbus_we,           ///< T-Bus-20: направление обмена (1 — запись, 0 — чтение)
+    output reg         tbus_valid,        ///< T-Bus-20: запрос шинной транзакции
+    input  wire        tbus_ready,        ///< T-Bus-20: подтверждение завершения фазы шины
+    output wire [4:0]  led_pos,           ///< Индикация положительных тритов (+1) на светодиодах
+    output wire [4:0]  led_neg            ///< Индикация отрицательных тритов (-1) на светодиодах
 );
-    assign s_axi_dbg_BRESP = 2'b00; assign s_axi_dbg_RRESP = 2'b00;
+    assign s_axi_dbg_BRESP = 2'b00;
+    assign s_axi_dbg_RRESP = 2'b00;
     localparam [39:0] W20_ZERO = 40'h55_5555_5555, W20_ONE = 40'h55_5555_5556;
 
+    // Преобразование 3-тритного поля (6 бит) в знаковое число [-13..+13]
     function signed [5:0] t3_val(input [5:0] t3);
         reg signed [5:0] d0, d1, d2;
         begin
@@ -44,8 +63,11 @@ module trv20_cpu (
     reg [31:0] dbg_reg_wdata;
     reg        dbg_pulse;
 
+    // Разделение 5-тритного трайта индикации на положительные (+1) и отрицательные (-1) каналы
     assign led_pos = {led_tryte[9], led_tryte[7], led_tryte[5], led_tryte[3], led_tryte[1]};
     assign led_neg = {~led_tryte[9]&~led_tryte[8], ~led_tryte[7]&~led_tryte[6], ~led_tryte[5]&~led_tryte[4], ~led_tryte[3]&~led_tryte[2], ~led_tryte[1]&~led_tryte[0]};
+
+    // Декодирование формата команды (fmt: +1 — однослотовая 20T, -1 — двухслотовая 2x9T) и полей операндов
     wire [1:0]  fmt = (ir[39:38]==2'b10) ? 2'b10 : ((ir[39:38]==2'b01) ? 2'b01 : 2'b00);
     wire [17:0] sl  = slot ? ir[37:20] : ir[17:0];
     wire signed [5:0] op    = (fmt==2'b10) ? t3_val(ir[37:32]) : ((fmt==2'b00) ? t3_val(sl[17:12]) : t3_val(sl[7:2]));
@@ -54,6 +76,8 @@ module trv20_cpu (
     wire signed [5:0] rs2_s = (fmt==2'b10) ? (t3_val(ir[19:14])+6'sd13) : ((fmt==2'b00) ? (t3_val(sl[5:0])+6'sd13) : 6'sd1);
     wire [4:0] rd = rd_s[4:0], rs1 = rs1_s[4:0], rs2 = rs2_s[4:0];
     wire signed [5:0] funct = (fmt==2'b10) ? ((op==6'sd1 || op==6'sd2) ? t3_val(ir[5:0]) : t3_val(ir[13:8])) : 6'sd0;
+
+    // Чтение операндов (r0 всегда возвращает троичный ноль) и расширение непосредственных констант
     wire [39:0] v1 = (rs1 == 5'd0) ? W20_ZERO : regs[rs1];
     wire [39:0] v2 = (rs2 == 5'd0) ? W20_ZERO : regs[rs2];
     wire [39:0] imm_w = (fmt==2'b00) ? {34'h1_5555_5555, sl[5:0]} : {20'h55555, ir[19:0]};
@@ -61,7 +85,7 @@ module trv20_cpu (
     wire [39:0] off5n = {30'h1555_5555, ir[19:10]};
     wire [39:0] off5p = {30'h1555_5555, ir[9:0]};
     wire [39:0] up20  = {ir[19:0], 20'h55555};
-
+    // Определение кода потритной/сдвиговой операции и направления сдвига
     wire [2:0] bit_op = (fmt==2'b00 && op==-6'sd6) ? 3'd0 : (fmt==2'b00 && op==-6'sd8) ? 3'd1 : (fmt==2'b00 && op==-6'sd7) ? 3'd2 :
                         (fmt==2'b00 && op==-6'sd3) ? 3'd3 : (fmt==2'b00 && op==-6'sd5) ? 3'd4 : (fmt==2'b00 && op==-6'sd4) ? 3'd5 :
                         (op==-6'sd12 && funct==6'sd1) ? 3'd0 : (op==-6'sd12 && funct==-6'sd1) ? 3'd1 : (op==-6'sd12) ? 3'd2 :
@@ -76,6 +100,7 @@ module trv20_cpu (
     wire [39:0] alu_b = ((fmt==2'b00 && op==-6'sd10) || (fmt==2'b10 && op==-6'sd10)) ? imm_w : ((fmt==2'b10 && op==-6'sd6) ? pc : v2);
     wire [39:0] alu_a = (fmt==2'b10 && op==-6'sd6) ? up20 : v1;
 
+    // Исполнительные узлы: логическое АЛУ, 20-тритные сумматоры АЛУ, AGU, PC и SP
     trv20_bitwise_alu u_balu (.a(v1), .b(v2), .op(bit_op_eff), .shamt(sh_mag), .res(bit_res), .omega(bit_omega));
     trv20_adder20 u_alu_add (.a(alu_a), .b(alu_b), .sub(alu_sub), .sum(alu_sum));
     trv20_adder20 u_cmp_sub (.a(v1), .b(v2), .sub(1'b1), .sum(cmp_diff));
@@ -85,6 +110,7 @@ module trv20_cpu (
     trv20_adder20 u_sp_dec  (.a(regs[7]), .b(W20_ONE), .sub(1'b1), .sum(sp_m1));
     trv20_adder20 u_sp_inc  (.a(regs[7]), .b(W20_ONE), .sub(1'b0), .sum(sp_p1));
 
+    // Мультиплексор результата для записи в регистр (WB) и вычисление признака omega
     wire is_bit_op = (fmt==2'b00 && op>=-6'sd8 && op<=-6'sd3) || (fmt==2'b10 && (op==-6'sd12 || op==-6'sd11 || op==-6'sd9));
     wire [39:0] wb_val = (fmt==2'b00 && op==-6'sd13) ? v2 : (fmt==2'b00 && op==-6'sd9) ? imm_w :
                          (fmt==2'b10 && op==-6'sd5) ? up20 : (fmt==2'b10 && (op==-6'sd4 || op==-6'sd3)) ? pc_p1 :
@@ -94,6 +120,7 @@ module trv20_cpu (
     wire [1:0] v1_omega;
     trv20_bitwise_alu u_v1_om  (.a(v1),       .b(W20_ZERO), .op(3'd2), .shamt(5'd0), .res(), .omega(v1_omega));
 
+    // Логика условных и безусловных переходов (включая трёхветвящийся переход BR3)
     wire br_taken = (fmt==2'b10 && op==6'sd1 && ((funct==6'sd0 && cmp_omega==2'b01) || (funct!=6'sd0 && cmp_omega!=2'b01))) ||
                     (fmt==2'b10 && op==6'sd2 && ((funct==-6'sd1 && cmp_omega==2'b00) || (funct!=-6'sd1 && cmp_omega!=2'b00))) ||
                     (fmt==2'b10 && op==6'sd3 && v1_omega!=2'b01);
@@ -103,6 +130,7 @@ module trv20_cpu (
                          (fmt==2'b00 && (op==6'sd6 || op==6'sd10)) ? v1 :
                          br_taken ? pc_br_off : ((fmt==2'b10 || slot) ? pc_p1 : pc);
 
+    // Кодеки упаковки трайтов для отладочного порта CDU (s_axi_dbg)
     wire [31:0] dbg_pc_u32, dbg_rdata_u32;
     trv20_tryte_pack u_pk_pc (.w20(pc), .u32(dbg_pc_u32));
     trv20_tryte_pack u_pk_rg (.w20((dbg_reg_idx < 5'd27) ? regs[dbg_reg_idx] : W20_ZERO), .u32(dbg_rdata_u32));
@@ -110,19 +138,21 @@ module trv20_cpu (
     trv20_tryte_unpack u_up_rg (.u32(dbg_reg_wdata), .w20(dbg_wdata_w20));
     wire [1:0] mem_in_omega;
     trv20_bitwise_alu u_mem_om (.a(tbus_in), .b(W20_ZERO), .op(3'd2), .shamt(5'd0), .res(), .omega(mem_in_omega));
-
     reg [39:0] wb_val_q, pc_next_q, ra_next_q;
     reg [4:0]  wb_rd_q;
     reg [1:0]  wb_omega_q;
     reg        wb_we_q, ra_we_q, slot_next_q;
     localparam [2:0] ST_IDLE=0, ST_FA=1, ST_FD=2, ST_EX=3, ST_WB=4, ST_MA=5, ST_MD=6;
     integer k;
+
+    // Основной конечный автомат цикла выборки, декодирования, исполнения и записи результата
     always @(posedge ap_clk or negedge ap_rst_n) begin
         if (!ap_rst_n) begin
             st<=ST_IDLE; pc<=W20_ZERO; slot<=0; running<=0; halted<=0; fault<=0; omega<=2'b01; led_tryte<=10'h155;
             tbus_valid<=0; tbus_as<=0; tbus_we<=0; tbus_out<=W20_ZERO; wb_we_q<=0; ra_we_q<=0;
             for (k=0; k<27; k=k+1) regs[k]<=W20_ZERO;
         end else begin
+            // Обработка команд отладчика CDU (1:RUN, 2:PAUSE, 3:STEP, 4:RESET, 6:WRITE_REG)
             if (dbg_pulse && dbg_cmd==8'd4) begin pc<=W20_ZERO; slot<=0; running<=0; halted<=0; fault<=0; omega<=2'b01; for (k=0; k<27; k=k+1) regs[k]<=W20_ZERO; st<=ST_IDLE; end
             if (dbg_pulse && dbg_cmd==8'd1) running <= 1;
             if (dbg_pulse && dbg_cmd==8'd2) running <= 0;
@@ -163,6 +193,8 @@ module trv20_cpu (
             endcase
         end
     end
+
+    // Интерфейс AXI4-Lite Slave для управления и чтения регистров ядра со стороны CDU
     always @(posedge ap_clk or negedge ap_rst_n) begin
         if (!ap_rst_n) begin
             s_axi_dbg_AWREADY<=0; s_axi_dbg_WREADY<=0; s_axi_dbg_BVALID<=0; s_axi_dbg_ARREADY<=0; s_axi_dbg_RVALID<=0;

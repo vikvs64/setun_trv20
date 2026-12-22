@@ -1,6 +1,11 @@
+/**
+ * @file tb_univ_adder.v
+ * @brief Тестбенч универсального сумматора trv20_univ_adder во всех 8 смешанных режимах S/U.
+ */
 `timescale 1ns / 1ps
 `default_nettype none
 
+/** @brief Верификационное окружение для сравнения конфигураций CHUNK=5 и CHUNK=1. */
 module tb_univ_adder;
     reg clk = 0, rst_n = 0, start = 0;
     always #5 clk = ~clk;
@@ -23,6 +28,7 @@ module tb_univ_adder;
         .sum(sum_1), .cout(cout_1), .omega(om_1), .busy(busy_1), .done(done_1)
     );
 
+    // Эталонная упаковка целого 64-битного числа в 20-тритный вектор (симметричный или беззнаковый)
     function [39:0] pack_t20(input signed [63:0] val, input uns);
         integer i; reg signed [63:0] v, r;
         begin
@@ -40,6 +46,7 @@ module tb_univ_adder;
         end
     endfunction
 
+    // Задача запуска одного тестового набора и сверки обоих сумматоров с эталоном
     task run_case(input [63:0] name, input signed [63:0] va, vb, input au, bu, ru, is_sub);
         integer c5, c1; reg signed [63:0] exp_val; reg [39:0] exp_t20;
         begin
@@ -62,6 +69,7 @@ module tb_univ_adder;
 
     initial begin
         #20 rst_n = 1;
+        // Проверка всех 8 комбинаций знаковых (S) и беззнаковых (U) форматов операндов/результата
         run_case("S+S->S", -12345,  67890, 0, 0, 0, 0);
         run_case("S-S->S",  12345, -67890, 0, 0, 0, 1);
         run_case("U+S->U",  10000,   -250, 1, 0, 1, 0);

@@ -1,26 +1,29 @@
+/**
+ * @file uart_axis_bridge.v
+ * @brief Аппаратный приёмопередатчик UART (8N1) с интерфейсом AXI4-Stream для отладчика CDU.
+ */
 `timescale 1ns / 1ps
 `default_nettype none
 
+/** @brief Мост между физическими линиями UART (RXD/TXD) и потоковым интерфейсом AXI4-Stream. */
 module uart_axis_bridge #(
-    parameter CLK_FREQ = 100000000,
-    parameter BAUD     = 115200
+    parameter CLK_FREQ = 100000000, ///< Частота тактового сигнала clk в Гц
+    parameter BAUD     = 115200     ///< Скорость обмена UART в бодах
 )(
-    input  wire       clk,
-    input  wire       rst_n,
-    input  wire       uart_rxd,
-    output reg        uart_txd,
-    // AXI4-Stream Master -> CDU RX
-    output reg  [7:0] m_axis_tdata,
-    output reg        m_axis_tvalid,
-    input  wire       m_axis_tready,
-    // AXI4-Stream Slave <- CDU TX
-    input  wire [7:0] s_axis_tdata,
-    input  wire       s_axis_tvalid,
-    output wire       s_axis_tready
+    input  wire       clk,           ///< Тактовый сигнал
+    input  wire       rst_n,         ///< Асинхронный сброс активным низким уровнем
+    input  wire       uart_rxd,      ///< Входная линия приёма данных UART
+    output reg        uart_txd,      ///< Выходная линия передачи данных UART
+    output reg  [7:0] m_axis_tdata,  ///< AXI4-Stream Master: принятый байт для CDU RX
+    output reg        m_axis_tvalid, ///< AXI4-Stream Master: флаг валидности принятого байта
+    input  wire       m_axis_tready, ///< AXI4-Stream Master: готовность CDU принять байт
+    input  wire [7:0] s_axis_tdata,  ///< AXI4-Stream Slave: байт на передачу от CDU TX
+    input  wire       s_axis_tvalid, ///< AXI4-Stream Slave: запрос на отправку байта
+    output wire       s_axis_tready  ///< AXI4-Stream Slave: готовность передатчика к приёму нового байта
 );
     localparam DIV = CLK_FREQ / BAUD;
 
-    // --- RX (UART -> AXIS) ---
+    // Приёмник RX (UART -> AXIS) с трёхступенчатым синхронизатором и выборкой в середине бита
     reg [15:0] rx_cnt = 0;
     reg [3:0]  rx_bit = 0;
     reg [7:0]  rx_sh  = 0;
@@ -47,7 +50,7 @@ module uart_axis_bridge #(
         end
     end
 
-    // --- TX (AXIS -> UART) ---
+    // Передатчик TX (AXIS -> UART): старт-бит (0), 8 бит данных LSB-first, стоп-бит (1)
     reg [15:0] tx_cnt = 0;
     reg [3:0]  tx_bit = 0;
     reg [9:0]  tx_sh  = 10'h3FF;
@@ -73,4 +76,3 @@ module uart_axis_bridge #(
     end
 endmodule
 `default_nettype wire
-

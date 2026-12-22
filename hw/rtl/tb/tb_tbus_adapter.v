@@ -1,6 +1,11 @@
+/**
+ * @file tb_tbus_adapter.v
+ * @brief Тестбенч адаптера-моста T-Bus-20 <-> AXI4-Lite (проверка STORE, LOAD и ошибок тритов).
+ */
 `timescale 1ns / 1ps
 `default_nettype none
 
+/** @brief Верификационное окружение для модуля trv20_tbus_adapter. */
 module tb_tbus_adapter;
     reg         clk = 1'b0;
     reg         rst_n = 1'b0;
@@ -34,6 +39,7 @@ module tb_tbus_adapter;
         .m_axi_rdata(rdata), .m_axi_rresp(rresp), .m_axi_rvalid(rvalid), .m_axi_rready(rready)
     );
 
+    // Упрощённая поведенческая модель ведомого устройства AXI4-Lite Slave
     reg [31:0] captured_awaddr, captured_wdata;
     always @(posedge clk) begin
         if (awvalid && awready) captured_awaddr <= awaddr;
@@ -46,7 +52,7 @@ module tb_tbus_adapter;
     initial begin
         #25 rst_n = 1'b1; #10;
 
-        // 1. STORE: Addr = +1 (0x5555555556 -> 0x7979797A), Data = +22 (0x5555555596 -> 0x7979798F)
+        // 1. Запись (STORE): Addr = +1 (0x5555555556 -> 0x7979797A), Data = +22 (0x5555555596 -> 0x79797995)
         @(posedge clk); tbus_out <= 40'h55_5555_5556; tbus_as <= 1'b1; tbus_we <= 1'b1; tbus_valid <= 1'b1;
         do @(posedge clk); while (!tbus_ready);
         tbus_out <= 40'h55_5555_5596; tbus_as <= 1'b0; tbus_valid <= 1'b1;
@@ -56,7 +62,7 @@ module tb_tbus_adapter;
             $display("FAIL STORE: awaddr=%h wdata=%h", captured_awaddr, captured_wdata); $finish;
         end
 
-        // 2. LOAD: Addr = +1 -> AXI возвращает 0x7979798F -> ожидаем tbus_in = 0x5555555596, err = 0000
+        // 2. Чтение (LOAD): Addr = +1 -> AXI возвращает 0x79797995 -> ожидаем tbus_in = 0x5555555596
         @(posedge clk); tbus_out <= 40'h55_5555_5556; tbus_as <= 1'b1; tbus_we <= 1'b0; tbus_valid <= 1'b1;
         do @(posedge clk); while (!tbus_ready);
         tbus_as <= 1'b0;
@@ -66,7 +72,7 @@ module tb_tbus_adapter;
             $display("FAIL LOAD: tbus_in=%h err=%b", tbus_in, tbus_err); $finish;
         end
 
-        // 3. Проверка ошибки невалидного трита 2'b11 в младшем трайте
+        // 3. Проверка обнаружения невалидного кода трита 2'b11 в младшем трайте
         @(posedge clk); tbus_out <= 40'h55_5555_5557; tbus_as <= 1'b1; tbus_we <= 1'b0; tbus_valid <= 1'b1;
         do @(posedge clk); while (!tbus_ready);
         tbus_valid <= 1'b0; #10;
@@ -78,5 +84,4 @@ module tb_tbus_adapter;
         $finish;
     end
 endmodule
-
 `default_nettype wire

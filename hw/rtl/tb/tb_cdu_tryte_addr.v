@@ -1,6 +1,11 @@
+/**
+ * @file tb_cdu_tryte_addr.v
+ * @brief Тестбенч проверки троичной адресации CDU при переходе через границу трайта (0x3C8 -> 0x400).
+ */
 `timescale 1ns / 1ps
 `default_nettype none
 
+/** @brief Верификационное окружение для связки trv20_cdu и trv20_tbus_adapter. */
 module tb_cdu_tryte_addr;
     reg clk = 0, rst_n = 0;
     always #5 clk = ~clk;
@@ -36,6 +41,7 @@ module tb_cdu_tryte_addr;
         .m_axi_rdata(rdata), .m_axi_rresp(2'b00), .m_axi_rvalid(rvalid), .m_axi_rready(rready)
     );
 
+    // Поведенческая модель памяти и фиксация адресов записи AXI4-Lite
     always @(posedge clk) begin
         bvalid <= (awvalid && wvalid);
         if (awvalid && wvalid) begin captured_aw[wr_cnt] <= awaddr; wr_cnt <= wr_cnt + 1; mem[awaddr[10:2]] <= wdata; end
@@ -56,6 +62,7 @@ module tb_cdu_tryte_addr;
 
     initial begin
         #30 rst_n = 1; #100;
+        // Пакетная запись 3 слов с переходом через невалидный диапазон байтов 243..255
         send_str("WM 3C4 11111111 22222222 33333333\n", 34);
         #5000;
         if (wr_cnt !== 3 || captured_aw[0] !== 32'h3C4 || captured_aw[1] !== 32'h3C8 || captured_aw[2] !== 32'h400) begin

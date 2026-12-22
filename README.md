@@ -106,9 +106,12 @@ setun_trv20/
 │   ├── trv20_c_types.svg           # Система типов языка Си (<trv20.h>)
 │   ├── trv20_toolchain_flow.svg    # Конвейер сборки C99, библиотек и исполнения
 │   └── sdb_struct.svg              # Архитектура отладчика sdb и Web-IDE
-├── hw/                             # Аппаратная часть (Vitis HLS C++ и RTL Verilog/SystemVerilog)
+├── Doxyfile                        # Конфигурация генератора документации Doxygen (HTML + PDF)
+├── hw/                             # Аппаратная часть (чистый синтезируемый RTL на Verilog)
+│   ├── rtl/                        # Ядро CPU, отладчик CDU, мост T-Bus-20, UART и тестбенчи (tb/)
 │   └── rtl/lib/                    # Библиотека троичных RTL-компонентов (univ_adder, logic_shifter, regfile)
-├── scripts/                        # Tcl-скрипты сборки Vivado, генерации битстрима и JTAG-тестов
+├── scripts/                        # Tcl-скрипты сборки Vivado, симуляции xsim, битстрима и JTAG
+├── tools/                          # Утилиты разработки и плагины Doxygen (Verilog, Tcl, Python)
 ├── sw/                             # Программный SDK, компилятор C99 (trv20-cc), отладчик sdb и прошивки
 └── sandbox/                        # Изолированная песочница сборки (игнорируется Git)
 ```
@@ -145,16 +148,18 @@ setun_trv20/
 
 ---
 
-## 6. Сборка и запуск на ПЛИС (Vitis HLS / Vivado)
+## 6. Сборка, симуляция на ПЛИС (Vivado) и документация (Doxygen)
 
 Целевая плата по умолчанию — **`pz-a7100-kfb`** (`xc7a100tfgg484-2`). Все промежуточные файлы сборки создаются в `sandbox/`.
 
 ```bash
 make env VER=2022.2   # Активация окружения Xilinx
-make hls              # C-Simulation + C-Synthesis + C/RTL Co-Simulation + экспорт IP
 make vivado           # Сборка проекта Vivado и Block Design
+make sim              # Поведенческая симуляция GTB в xsim (TB=tb_soc_gtb)
 make bitstream        # Генерация битового потока (system_wrapper.bit)
-make run-hw-test      # Прошивка платы по USB-JTAG и запуск аппаратного теста
+make program          # Прошивка платы по USB-JTAG и прогон аппаратного теста
+make docs             # Генерация HTML и PDF документации (Doxygen + Graphviz + TeX Live)
+make docs-open        # Открытие HTML-документации в браузере
 ```
 
 ---
@@ -165,7 +170,7 @@ make run-hw-test      # Прошивка платы по USB-JTAG и запус�
 * [x] **v0.3-alpha:** Модульный SDK (`sw/toolchain/`), трёхуровневая ISA (`Setun-10`, `TRV20-C`, `TRV20-Full`, `VLIW ||`), отладчик **`sdb`** и Web-IDE.
 * [x] **v0.3-hw:** Перестройка аппаратного ядра под архитектуру **`CPU` + `CDU` + `T-Bus-20`** и подключение отладчика `sdb` к реальной плате по UART.
 * [x] **v0.4:** Компилятор C99 (**`trv20-cc`**), объектный формат `.o`/`.a`, компоновщик (**`trv20-ld`**) с гибридным выводом **`.trv` + Intel HEX**, начальные C-библиотеки **`libtrv20.a`** (`stdio.h`, `stdlib.h`, `string.h`, `printf` с форматом `%t`) и интерактивная Web-IDE.
-* [ ] **v0.5:** Переработка RTL-ядра с конвейерным АЛУ и реализация полноценной системы команд на «железе» (**PZ-A7100-KFB**).
+* [ ] **v0.5:** Переход на чистый синтезируемый RTL (`trv20_cpu`, `trv20_cdu`, `trv20_tbus_adapter`), внедрение Doxygen (HTML + PDF) и отладка полной ISA на «железе» (**PZ-A7100-KFB**).
 * [ ] **v0.6:** Подключение внешней **`DDR3`**, контроллер прерываний и начальная периферия.
 * [ ] **v0.7:** Кэш **`Cache`**, страничный **`MMU`** и сопроцессор **`FPU`**.
 * [ ] **v0.8:** Профиль **`TRV20-Unix`** (привилегии `M/S/U`, ОС) и **`framebuffer`**.

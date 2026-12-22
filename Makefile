@@ -24,7 +24,7 @@ export BOARD PART CLK_PERIOD TB
 
 CHECK_ENV = @which vivado >/dev/null 2>&1 || { echo "Ошибка: окружение Xilinx не активно! Выполните: make env VER=$(VER)"; exit 1; }
 
-.PHONY: help all env vivado vivado-gui sim waves bitstream save-bd program clean web
+.PHONY: help all env vivado vivado-gui sim waves bitstream save-bd program clean web docs docs-open
 .DEFAULT_GOAL := help
 all: vivado
 
@@ -39,10 +39,11 @@ help:
 	@echo "  make bitstream    - сборка прошивки (.bit) в пакетном режиме"
 	@echo "  make save-bd      - сохранение изменений Block Design в scripts/"
 	@echo "  make program      - прошивка и прогон аппаратного теста на плате"
+	@echo "  make docs         - генерация HTML и PDF документации (Doxygen)"
+	@echo "  make docs-open    - открытие HTML-документации в браузере"
 	@echo "  make clean        - полная очистка песочницы и логов"
 	@echo "  make web          - запуск веб-сервера/интерфейса отладки"
 	@echo ""
-
 env:
 	@bash --rcfile <(cat ~/.bashrc; echo 'source $(CURDIR)/scripts/env_xilinx $(VER); export PS1="(Xilinx $(VER)) "$$PS1')
 
@@ -75,8 +76,14 @@ save-bd:
 	$(CHECK_ENV)
 	cd sandbox/vivado_proj && vivado -mode batch -source ../../scripts/save_bd.tcl
 
+docs:
+	./tools/build_docs.sh
+
+docs-open:
+	xdg-open docs/doxygen/html/index.html >/dev/null 2>&1 &
+
 clean:
-	rm -rf sandbox/hls_proj/* sandbox/vivado_proj/* *.log *.jou response.txt
+	rm -rf sandbox/hls_proj/* sandbox/vivado_proj/* docs/doxygen/* *.log *.jou response.txt
 
 web:
 	python3 -m sw.toolchain.web.server

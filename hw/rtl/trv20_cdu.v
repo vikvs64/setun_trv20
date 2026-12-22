@@ -1,29 +1,62 @@
+/**
+ * @file trv20_cdu.v
+ * @brief Центральный блок отладки и управления (CDU) с текстовым монитором UART/AXI4-Stream.
+ */
 `timescale 1ns / 1ps
 `default_nettype none
 
+/** @brief Отладчик CDU: интерактивный CLI (TRV2>), доступ к T-Bus-20 и управление CPU по AXI4-Lite. */
 module trv20_cdu #(
-    parameter [31:0] CPU_VER = 32'h0001_0000, parameter [31:0] ISA_CAPS = 32'h0000_0007,
-    parameter [31:0] MEM_BRAM_KB = 32'd64,    parameter [31:0] SYS_CLK_MHZ = 32'd100
+    parameter [31:0] CPU_VER     = 32'h0001_0000, ///< Версия аппаратного ядра CPU
+    parameter [31:0] ISA_CAPS    = 32'h0000_0007, ///< Битовая маска поддерживаемых расширений ISA
+    parameter [31:0] MEM_BRAM_KB = 32'd64,        ///< Объём встроенной блочной памяти в КБ
+    parameter [31:0] SYS_CLK_MHZ = 32'd100        ///< Системная тактовая частота в МГц
 ) (
-    input  wire clk, input wire rst_sys_n, output wire rst_cpu_n, output wire heartbeat_led,
-    input  wire [7:0] s_axis_rx_tdata, input wire s_axis_rx_tvalid, output wire s_axis_rx_tready,
-    output reg  [7:0] m_axis_tx_tdata, output reg m_axis_tx_tvalid, input wire m_axis_tx_tready,
-    // Троичный порт памяти T-Bus-20 (к trv20_tbus_adapter)
-    output reg  [39:0] cdu_tbus_out, input wire [39:0] cdu_tbus_in, input wire [3:0] cdu_tbus_err,
-    output reg         cdu_tbus_as,  output reg cdu_tbus_we, output reg cdu_tbus_valid, input wire cdu_tbus_ready,
-    // Отладочный порт ядра CPU (AXI4-Lite)
-    output reg [6:0]  m_cpu_awaddr, output reg m_cpu_awvalid, input wire m_cpu_awready,
-    output reg [31:0] m_cpu_wdata,  output wire [3:0] m_cpu_wstrb, output reg m_cpu_wvalid, input wire m_cpu_wready,
-    input  wire [1:0] m_cpu_bresp,  input wire m_cpu_bvalid, output reg m_cpu_bready,
-    output reg [6:0]  m_cpu_araddr, output reg m_cpu_arvalid, input wire m_cpu_arready,
-    input  wire [31:0] m_cpu_rdata, input wire [1:0] m_cpu_rresp, input wire m_cpu_rvalid, output reg m_cpu_rready
+    input  wire        clk,              ///< Системный тактовый сигнал
+    input  wire        rst_sys_n,        ///< Внешний системный сброс активным низким уровнем
+    output wire        rst_cpu_n,        ///< Сброс ядра CPU (системный + программный)
+    output wire        heartbeat_led,    ///< Индикатор активности (мигает быстрее при работе CPU)
+    input  wire [7:0]  s_axis_rx_tdata,  ///< AXI4-Stream RX: принятый символ команды от UART
+    input  wire        s_axis_rx_tvalid, ///< AXI4-Stream RX: валидность символа команды
+    output wire        s_axis_rx_tready, ///< AXI4-Stream RX: готовность CDU принять символ
+    output reg  [7:0]  m_axis_tx_tdata,  ///< AXI4-Stream TX: символ ответа в консоль UART
+    output reg         m_axis_tx_tvalid, ///< AXI4-Stream TX: валидность символа ответа
+    input  wire        m_axis_tx_tready, ///< AXI4-Stream TX: готовность передатчика UART
+    output reg  [39:0] cdu_tbus_out,     ///< T-Bus-20: выходная шина адреса/данных от CDU
+    input  wire [39:0] cdu_tbus_in,      ///< T-Bus-20: входная шина данных чтения для CDU
+    input  wire [3:0]  cdu_tbus_err,     ///< T-Bus-20: код ошибки шинной транзакции
+    output reg         cdu_tbus_as,      ///< T-Bus-20: строб фазы адреса (1 — адрес, 0 — данные)
+    output reg         cdu_tbus_we,      ///< T-Bus-20: направление обмена (1 — запись, 0 — чтение)
+    output reg         cdu_tbus_valid,   ///< T-Bus-20: запрос транзакции на шину
+    input  wire        cdu_tbus_ready,   ///< T-Bus-20: подтверждение завершения фазы шины
+    output reg  [6:0]  m_cpu_awaddr,     ///< AXI4-Lite Debug: адрес записи регистра управления CPU
+    output reg         m_cpu_awvalid,    ///< AXI4-Lite Debug: валидность адреса записи
+    input  wire        m_cpu_awready,    ///< AXI4-Lite Debug: готовность CPU принять адрес записи
+    output reg  [31:0] m_cpu_wdata,      ///< AXI4-Lite Debug: данные записи в регистр CPU
+    output wire [3:0]  m_cpu_wstrb,      ///< AXI4-Lite Debug: маска байтов записи
+    output reg         m_cpu_wvalid,     ///< AXI4-Lite Debug: валидность данных записи
+    input  wire        m_cpu_wready,     ///< AXI4-Lite Debug: готовность CPU принять данные записи
+    input  wire [1:0]  m_cpu_bresp,      ///< AXI4-Lite Debug: статус ответа на запись
+    input  wire        m_cpu_bvalid,     ///< AXI4-Lite Debug: валидность ответа на запись
+    output reg         m_cpu_bready,     ///< AXI4-Lite Debug: готовность CDU принять ответ
+    output reg  [6:0]  m_cpu_araddr,     ///< AXI4-Lite Debug: адрес чтения отладочного регистра CPU
+    output reg         m_cpu_arvalid,    ///< AXI4-Lite Debug: валидность адреса чтения
+    input  wire        m_cpu_arready,    ///< AXI4-Lite Debug: готовность CPU принять адрес чтения
+    input  wire [31:0] m_cpu_rdata,      ///< AXI4-Lite Debug: прочитанное значение регистра CPU
+    input  wire [1:0]  m_cpu_rresp,      ///< AXI4-Lite Debug: статус ответа на чтение
+    input  wire        m_cpu_rvalid,     ///< AXI4-Lite Debug: валидность прочитанных данных
+    output reg         m_cpu_rready      ///< AXI4-Lite Debug: готовность CDU принять данные чтения
 );
     assign m_cpu_wstrb = 4'hF;
-    reg [26:0] hb_cnt; reg cpu_running, cpu_soft_rst_n;
+
+    // Управление сбросом ядра CPU и индикатором активности heartbeat_led
+    reg [26:0] hb_cnt;
+    reg cpu_running, cpu_soft_rst_n;
     assign rst_cpu_n = rst_sys_n & cpu_soft_rst_n;
     always @(posedge clk or negedge rst_sys_n) if (!rst_sys_n) hb_cnt <= 0; else hb_cnt <= hb_cnt + 27'd1;
     assign heartbeat_led = cpu_running ? hb_cnt[23] : hb_cnt[25];
 
+    // Вспомогательные функции разбора и форматирования шестнадцатеричных символов CLI
     function [7:0] to_up(input [7:0] c); to_up = (c >= "a" && c <= "z") ? (c - 8'd32) : c; endfunction
     function is_hex(input [7:0] c); is_hex = (c >= "0" && c <= "9") || (c >= "A" && c <= "F"); endfunction
     function [3:0] hval(input [7:0] c); hval = (c >= "0" && c <= "9") ? c[3:0] : (c[3:0] + 4'd9); endfunction
@@ -37,7 +70,7 @@ module trv20_cdu #(
     reg [8:0]  wdog;
     reg        pending_cpu_cmd, cmd_ack_clr, has_hex, in_prompt, add_start, tbus_phase;
 
-    wire [39:0] acc_w20, add_sum_w20, add_cout_w20_unused;
+    wire [39:0] acc_w20, add_sum_w20, acc_data_w20;
     wire [31:0] tbus_in_u32;
     wire [1:0]  add_cout, add_om;
     wire        add_busy, add_done;
@@ -45,14 +78,13 @@ module trv20_cdu #(
     // Преобразование CLI hex (4 трайта в 32-бит слове, адрес сдвинут на 2 бита: >> 2) <-> 20 тритов
     wire [31:0] cli_addr_tryte = {2'b00, acc_hex[31:2]};
     trv20_tryte_unpack u_cli_unpk_a (.u32(cli_addr_tryte), .w20(acc_w20));
-    wire [39:0] acc_data_w20;
     trv20_tryte_unpack u_cli_unpk_d (.u32(acc_hex), .w20(acc_data_w20));
     trv20_tryte_pack   u_cli_pack_r (.w20(cdu_tbus_in), .u32(tbus_in_u32));
 
-    // Последовательный троичный сумматор (CHUNK=1) для инкремента 20-тритного адреса +1 (без дыр!)
+    // Последовательный троичный сумматор (CHUNK=1) для точного инкремента 20-тритного адреса (+1)
     trv20_univ_adder #(.WIDTH(20), .CHUNK(1)) u_addr_inc (
         .clk(clk), .rst_n(rst_sys_n), .start(add_start),
-        .a(cmd_taddr), .b(40'h00_0000_0001), // беззнаковый +1 в младшем трите (01 = 1)
+        .a(cmd_taddr), .b(40'h00_0000_0001),
         .a_uns(1'b1), .b_uns(1'b1), .res_uns(1'b1), .sub(1'b0),
         .sum(add_sum_w20), .cout(add_cout), .omega(add_om), .busy(add_busy), .done(add_done)
     );
@@ -69,6 +101,7 @@ module trv20_cdu #(
         end
     endtask
 
+    // Основной конечный автомат интерактивного CLI-монитора (команды I/P/R/S/T/DR/DM/WR/WM)
     always @(posedge clk or negedge rst_sys_n) begin
         if (!rst_sys_n) begin
             st<=ST_CMD; m_axis_tx_tvalid<=0; cpu_soft_rst_n<=1; cpu_running<=0; pending_cpu_cmd<=0;
@@ -82,11 +115,8 @@ module trv20_cdu #(
                 ST_CMD: if (s_axis_rx_tvalid) begin
                     if (!rx_eol && s_axis_rx_tdata >= 8'h20) begin m_axis_tx_tdata <= s_axis_rx_tdata; m_axis_tx_tvalid <= 1; end
                     if (rx_eol) begin if (cmd_tok=="DR") begin reg_idx<=0; pending_cpu_cmd<=1; pending_cmd_val<=8'd5; pending_reg_idx<=0; wdog<=9'd64; tx_buf[0]<=8'h0A; tx_buf[1]<=8'h0D; tx_len<=2; tx_pos<=0; st<=ST_TX; end else begin cmd_tok<=0; st<=ST_PR; end end
-                    else if (cmd_tok==0 && rx_up=="I") begin
-                        tx_buf[0]<=8'h0A; tx_buf[1]<=8'h0D; tx_buf[2]<="I"; tx_buf[3]<="N"; tx_buf[4]<="F"; tx_buf[5]<="O"; tx_buf[6]<=" ";
-                        tx_buf[7]<="p"; tx_buf[8]<="c"; tx_buf[9]<="="; put_w32(10, cpu_pc); tx_buf[18]<=" "; tx_buf[19]<="s"; tx_buf[20]<="t"; tx_buf[21]<="=";
-                        tx_buf[22]<=hchr(cpu_status[7:4]); tx_buf[23]<=hchr(cpu_status[3:0]); tx_buf[24]<=8'h0A; tx_buf[25]<=8'h0D; tx_len<=26; tx_pos<=0; st<=ST_TX;
-                    end else if (cmd_tok==0 && rx_up=="P") begin cpu_running<=0; pending_cpu_cmd<=1; pending_cmd_val<=8'd2; tx_buf[0]<=8'h0A; tx_buf[1]<=8'h0D; tx_buf[2]<="P"; tx_buf[3]<="A"; tx_buf[4]<="U"; tx_buf[5]<="S"; tx_buf[6]<="E"; tx_buf[7]<=" "; put_w32(8, cpu_pc); tx_buf[16]<=8'h0A; tx_buf[17]<=8'h0D; tx_len<=18; tx_pos<=0; st<=ST_TX; end
+                    else if (cmd_tok==0 && rx_up=="I") begin tx_buf[0]<=8'h0A; tx_buf[1]<=8'h0D; tx_buf[2]<="I"; tx_buf[3]<="N"; tx_buf[4]<="F"; tx_buf[5]<="O"; tx_buf[6]<=" "; tx_buf[7]<="p"; tx_buf[8]<="c"; tx_buf[9]<="="; put_w32(10, cpu_pc); tx_buf[18]<=" "; tx_buf[19]<="s"; tx_buf[20]<="t"; tx_buf[21]<="="; tx_buf[22]<=hchr(cpu_status[7:4]); tx_buf[23]<=hchr(cpu_status[3:0]); tx_buf[24]<=8'h0A; tx_buf[25]<=8'h0D; tx_len<=26; tx_pos<=0; st<=ST_TX; end
+                    else if (cmd_tok==0 && rx_up=="P") begin cpu_running<=0; pending_cpu_cmd<=1; pending_cmd_val<=8'd2; tx_buf[0]<=8'h0A; tx_buf[1]<=8'h0D; tx_buf[2]<="P"; tx_buf[3]<="A"; tx_buf[4]<="U"; tx_buf[5]<="S"; tx_buf[6]<="E"; tx_buf[7]<=" "; put_w32(8, cpu_pc); tx_buf[16]<=8'h0A; tx_buf[17]<=8'h0D; tx_len<=18; tx_pos<=0; st<=ST_TX; end
                     else if (cmd_tok==0 && rx_up=="R") begin cpu_running<=1; pending_cpu_cmd<=1; pending_cmd_val<=8'd1; tx_buf[0]<=8'h0A; tx_buf[1]<=8'h0D; tx_buf[2]<="R"; tx_buf[3]<="U"; tx_buf[4]<="N"; tx_buf[5]<=8'h0A; tx_buf[6]<=8'h0D; tx_len<=7; tx_pos<=0; st<=ST_TX; end
                     else if (cmd_tok==0 && rx_up=="S") begin cpu_running<=0; pending_cpu_cmd<=1; pending_cmd_val<=8'd3; tx_buf[0]<=8'h0A; tx_buf[1]<=8'h0D; tx_buf[2]<="S"; tx_buf[3]<="T"; tx_buf[4]<="E"; tx_buf[5]<="P"; tx_buf[6]<=" "; put_w32(7, cpu_pc); tx_buf[15]<=8'h0A; tx_buf[16]<=8'h0D; tx_len<=17; tx_pos<=0; st<=ST_TX; end
                     else if (cmd_tok==0 && rx_up=="T") begin cpu_running<=0; cpu_soft_rst_n<=0; wdog<=9'd16; st<=ST_RST; end
@@ -145,6 +175,7 @@ module trv20_cdu #(
         end
     end
 
+    // Фоновый поллинг состояния ядра CPU (PC, статус, регистры) через AXI4-Lite Debug
     reg cmd_latched;
     always @(posedge clk or negedge rst_sys_n) begin
         if (!rst_sys_n) begin poll_st<=0; cmd_ack_clr<=0; cmd_latched<=0; cpu_pc<=32'h79797979; cpu_status<=0; cpu_rrdata<=32'h79797979; m_cpu_awvalid<=0; m_cpu_wvalid<=0; m_cpu_bready<=1; m_cpu_arvalid<=0; m_cpu_rready<=1; end

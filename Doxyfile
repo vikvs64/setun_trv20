@@ -1,0 +1,26 @@
+PROJECT_NAME           = "Setun TRV20 — Троичный компьютер на FPGA"
+PROJECT_BRIEF          = "Аппаратная архитектура, HLS, RTL, компилятор и эмулятор ЭВМ Сетунь TRV20"
+OUTPUT_DIRECTORY       = docs/doxygen
+OUTPUT_LANGUAGE        = Russian
+INPUT                  = README.md hw/rtl scripts tools sw
+USE_MDFILE_AS_MAINPAGE = README.md
+RECURSIVE              = YES
+EXCLUDE_PATTERNS       = */sandbox/* */__pycache__/* */py_libs/*
+FILE_PATTERNS          = *.c *.cpp *.h *.hpp *.py *.v *.tcl *.md
+EXTRACT_ALL            = YES
+EXTRACT_PRIVATE        = YES
+EXTRACT_STATIC         = YES
+SOURCE_BROWSER         = YES
+INLINE_SOURCES         = YES
+EXTENSION_MAPPING      = v=C++ tcl=C++ py=Python
+FILTER_PATTERNS        = "*.py=tools/doxygen_plugins/py_filter.sh" \
+                         "*.v=tools/doxygen_plugins/verilog_filter.py" \
+                         "*.tcl=tools/doxygen_plugins/tcl_filter.py"
+HAVE_DOT               = YES
+CALL_GRAPH             = YES
+CALLER_GRAPH           = YES
+UML_LOOK               = YES
+GENERATE_HTML          = YES
+GENERATE_LATEX         = YES
+USE_PDFLATEX           = YES
+LATEX_BATCHMODE        = YES
