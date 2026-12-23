@@ -67,7 +67,7 @@ module trv20_cdu #(
     reg [7:0]  cpu_status, cmd_raw_idx, cnt_val, pending_cmd_val, pending_reg_idx, reg_idx, tx_buf [0:47];
     reg [5:0]  tx_len, tx_pos;
     reg [3:0]  st, poll_st;
-    reg [8:0]  wdog;
+    reg [9:0]  wdog;
     reg        pending_cpu_cmd, cmd_ack_clr, has_hex, in_prompt, add_start, tbus_phase;
 
     wire [39:0] acc_w20, add_sum_w20, acc_data_w20;
@@ -104,9 +104,10 @@ module trv20_cdu #(
     // Основной конечный автомат интерактивного CLI-монитора (команды I/P/R/S/T/DR/DM/WR/WM)
     always @(posedge clk or negedge rst_sys_n) begin
         if (!rst_sys_n) begin
-            st<=ST_CMD; m_axis_tx_tvalid<=0; cpu_soft_rst_n<=1; cpu_running<=0; pending_cpu_cmd<=0;
+            st<=ST_PR; m_axis_tx_tdata<=0; m_axis_tx_tvalid<=0; cpu_soft_rst_n<=1; cpu_running<=0; pending_cpu_cmd<=0;
+            pending_cmd_val<=0; pending_reg_idx<=0; pending_reg_wdata<=0; reg_idx<=0; cnt_val<=0; cmd_raw_idx<=0;
             cdu_tbus_valid<=0; cdu_tbus_as<=0; cdu_tbus_we<=0; cdu_tbus_out<=40'h55_5555_5555; add_start<=0; tbus_phase<=0;
-            cmd_tok<=0; acc_hex<=0; has_hex<=0; tx_len<=0; tx_pos<=0; wdog<=0; in_prompt<=0; cmd_taddr<=0;
+            cmd_tok<=0; acc_hex<=0; has_hex<=0; tx_len<=0; tx_pos<=0; wdog<=0; in_prompt<=0; cmd_taddr<=0; cmd_twdata<=0;
         end else begin
             add_start <= 0;
             if (cmd_ack_clr) pending_cpu_cmd <= 0;
@@ -114,12 +115,12 @@ module trv20_cdu #(
             if (!m_axis_tx_tvalid) case (st)
                 ST_CMD: if (s_axis_rx_tvalid) begin
                     if (!rx_eol && s_axis_rx_tdata >= 8'h20) begin m_axis_tx_tdata <= s_axis_rx_tdata; m_axis_tx_tvalid <= 1; end
-                    if (rx_eol) begin if (cmd_tok=="DR") begin reg_idx<=0; pending_cpu_cmd<=1; pending_cmd_val<=8'd5; pending_reg_idx<=0; wdog<=9'd64; tx_buf[0]<=8'h0A; tx_buf[1]<=8'h0D; tx_len<=2; tx_pos<=0; st<=ST_TX; end else begin cmd_tok<=0; st<=ST_PR; end end
+                    if (rx_eol) begin if (cmd_tok=="DR") begin reg_idx<=0; pending_cpu_cmd<=1; pending_cmd_val<=8'd5; pending_reg_idx<=0; wdog<=10'd1023; tx_buf[0]<=8'h0A; tx_buf[1]<=8'h0D; tx_len<=2; tx_pos<=0; st<=ST_TX; end else begin cmd_tok<=0; st<=ST_PR; end end
                     else if (cmd_tok==0 && rx_up=="I") begin tx_buf[0]<=8'h0A; tx_buf[1]<=8'h0D; tx_buf[2]<="I"; tx_buf[3]<="N"; tx_buf[4]<="F"; tx_buf[5]<="O"; tx_buf[6]<=" "; tx_buf[7]<="p"; tx_buf[8]<="c"; tx_buf[9]<="="; put_w32(10, cpu_pc); tx_buf[18]<=" "; tx_buf[19]<="s"; tx_buf[20]<="t"; tx_buf[21]<="="; tx_buf[22]<=hchr(cpu_status[7:4]); tx_buf[23]<=hchr(cpu_status[3:0]); tx_buf[24]<=8'h0A; tx_buf[25]<=8'h0D; tx_len<=26; tx_pos<=0; st<=ST_TX; end
                     else if (cmd_tok==0 && rx_up=="P") begin cpu_running<=0; pending_cpu_cmd<=1; pending_cmd_val<=8'd2; tx_buf[0]<=8'h0A; tx_buf[1]<=8'h0D; tx_buf[2]<="P"; tx_buf[3]<="A"; tx_buf[4]<="U"; tx_buf[5]<="S"; tx_buf[6]<="E"; tx_buf[7]<=" "; put_w32(8, cpu_pc); tx_buf[16]<=8'h0A; tx_buf[17]<=8'h0D; tx_len<=18; tx_pos<=0; st<=ST_TX; end
                     else if (cmd_tok==0 && rx_up=="R") begin cpu_running<=1; pending_cpu_cmd<=1; pending_cmd_val<=8'd1; tx_buf[0]<=8'h0A; tx_buf[1]<=8'h0D; tx_buf[2]<="R"; tx_buf[3]<="U"; tx_buf[4]<="N"; tx_buf[5]<=8'h0A; tx_buf[6]<=8'h0D; tx_len<=7; tx_pos<=0; st<=ST_TX; end
                     else if (cmd_tok==0 && rx_up=="S") begin cpu_running<=0; pending_cpu_cmd<=1; pending_cmd_val<=8'd3; tx_buf[0]<=8'h0A; tx_buf[1]<=8'h0D; tx_buf[2]<="S"; tx_buf[3]<="T"; tx_buf[4]<="E"; tx_buf[5]<="P"; tx_buf[6]<=" "; put_w32(7, cpu_pc); tx_buf[15]<=8'h0A; tx_buf[16]<=8'h0D; tx_len<=17; tx_pos<=0; st<=ST_TX; end
-                    else if (cmd_tok==0 && rx_up=="T") begin cpu_running<=0; cpu_soft_rst_n<=0; wdog<=9'd16; st<=ST_RST; end
+                    else if (cmd_tok==0 && rx_up=="T") begin cpu_running<=0; cpu_soft_rst_n<=0; wdog<=10'd64; st<=ST_RST; end
                     else if (cmd_tok==0 && (rx_up=="H" || s_axis_rx_tdata=="?")) begin tx_buf[0]<=8'h0A; tx_buf[1]<=8'h0D; tx_len<=2; tx_pos<=0; st<=ST_HLP; end
                     else if (rx_sp) begin if (cmd_tok!=0) begin acc_hex<=0; has_hex<=0; st<=ST_A1; end end
                     else cmd_tok <= {cmd_tok[23:0], rx_up};
@@ -142,7 +143,7 @@ module trv20_cdu #(
                 ST_WM: if (s_axis_rx_tvalid) begin
                     if (!rx_eol && s_axis_rx_tdata >= 8'h20) begin m_axis_tx_tdata <= s_axis_rx_tdata; m_axis_tx_tvalid <= 1; end
                     if (rx_eol || (rx_sp && has_hex)) begin
-                        if (has_hex) begin cmd_twdata<=acc_data_w20; cdu_tbus_out<=cmd_taddr; cdu_tbus_as<=1; cdu_tbus_we<=1; cdu_tbus_valid<=1; tbus_phase<=0; wdog<=9'd255; st<=rx_eol?ST_MWB:ST_MWT; end
+                        if (has_hex) begin cmd_twdata<=acc_data_w20; cdu_tbus_out<=cmd_taddr; cdu_tbus_as<=1; cdu_tbus_we<=1; cdu_tbus_valid<=1; tbus_phase<=0; wdog<=10'd1023; st<=rx_eol?ST_MWB:ST_MWT; end
                         else if (rx_eol) begin tx_buf[0]<=8'h0A; tx_buf[1]<=8'h0D; tx_buf[2]<="O"; tx_buf[3]<="K"; tx_buf[4]<=8'h0A; tx_buf[5]<=8'h0D; tx_len<=6; tx_pos<=0; st<=ST_TX; end
                     end else if (is_hex(rx_up)) begin acc_hex<={acc_hex[27:0], hval(rx_up)}; has_hex<=1; end
                 end
@@ -150,23 +151,28 @@ module trv20_cdu #(
                     if (cdu_tbus_valid && cdu_tbus_ready) begin
                         if (!tbus_phase) begin cdu_tbus_out<=cmd_twdata; cdu_tbus_as<=0; tbus_phase<=1; end
                         else begin cdu_tbus_valid<=0; add_start<=1; end
-                    end else if ((!cdu_tbus_valid && add_done) || wdog==0) begin
-                        cdu_tbus_valid<=0; cmd_taddr<=add_sum_w20; acc_hex<=0; has_hex<=0;
+                    end else if (cdu_tbus_valid && wdog==0) begin
+                        cdu_tbus_valid<=0; wdog<=0; acc_hex<=0; has_hex<=0;
+                        tx_buf[0]<=8'h0A; tx_buf[1]<=8'h0D; tx_buf[2]<="E"; tx_buf[3]<="R"; tx_buf[4]<="R"; tx_buf[5]<=8'h0A; tx_buf[6]<=8'h0D; tx_len<=7; tx_pos<=0; st<=ST_TX;
+                    end else if (!cdu_tbus_valid && add_done) begin
+                        wdog<=0; cmd_taddr<=add_sum_w20; acc_hex<=0; has_hex<=0;
                         if (st==ST_MWB) begin tx_buf[0]<=8'h0A; tx_buf[1]<=8'h0D; tx_buf[2]<="O"; tx_buf[3]<="K"; tx_buf[4]<=8'h0A; tx_buf[5]<=8'h0D; tx_len<=6; tx_pos<=0; st<=ST_TX; end else st<=ST_WM;
-                    end else wdog<=wdog-9'd1;
+                    end else if (cdu_tbus_valid) wdog<=wdog-10'd1;
                 end
-                ST_MRD: begin cdu_tbus_out<=cmd_taddr; cdu_tbus_as<=1; cdu_tbus_we<=0; cdu_tbus_valid<=1; tbus_phase<=0; wdog<=9'd255; st<=ST_RST; end
+                ST_MRD: begin cdu_tbus_out<=cmd_taddr; cdu_tbus_as<=1; cdu_tbus_we<=0; cdu_tbus_valid<=1; tbus_phase<=0; wdog<=10'd1023; st<=ST_RST; end
                 ST_RST: if (cmd_tok=="DM") begin
                     if (cdu_tbus_valid && cdu_tbus_ready) begin
                         if (!tbus_phase) begin cdu_tbus_as<=0; tbus_phase<=1; end
                         else begin cdu_tbus_valid<=0; put_w32(0, tbus_in_u32); add_start<=1; end
-                    end else if ((!cdu_tbus_valid && add_done) || wdog==0) begin
-                        cdu_tbus_valid<=0; if (wdog==0) put_w32(0, 32'hDEADBEEF);
+                    end else if ((!cdu_tbus_valid && add_done) || (cdu_tbus_valid && wdog==0)) begin
+                        if (wdog==0) put_w32(0, !tbus_phase ? 32'hDEAD0001 : 32'hDEAD0002);
+                        else if (|cdu_tbus_err) put_w32(0, {28'hDEAD001, cdu_tbus_err});
+                        cdu_tbus_valid<=0; wdog<=0;
                         if (cnt_val==1) begin tx_buf[8]<=8'h0A; tx_buf[9]<=8'h0D; tx_len<=10; end else begin tx_buf[8]<=8'h20; tx_len<=9; end
                         tx_pos<=0; cmd_taddr<=add_sum_w20; cnt_val<=cnt_val-8'd1; st<=ST_TX;
-                    end else wdog<=wdog-9'd1;
-                end else if (wdog!=0) wdog<=wdog-9'd1; else begin cpu_soft_rst_n<=1; tx_buf[0]<=8'h0A; tx_buf[1]<=8'h0D; tx_buf[2]<="R"; tx_buf[3]<="S"; tx_buf[4]<="T"; tx_buf[5]<=8'h0A; tx_buf[6]<=8'h0D; tx_len<=7; tx_pos<=0; st<=ST_TX; end
-                ST_RRD: if (wdog!=0) wdog<=wdog-9'd1; else begin put_w32(0, cpu_rrdata); if (reg_idx==26) begin tx_buf[8]<=8'h0A; tx_buf[9]<=8'h0D; tx_len<=10; end else begin tx_buf[8]<=8'h20; tx_len<=9; end tx_pos<=0; reg_idx<=reg_idx+8'd1; pending_cpu_cmd<=1; pending_cmd_val<=8'd5; pending_reg_idx<=reg_idx+8'd1; wdog<=9'd64; st<=ST_TX; end
+                    end else if (cdu_tbus_valid) wdog<=wdog-10'd1;
+                end else if (wdog!=0) wdog<=wdog-10'd1; else begin cpu_soft_rst_n<=1; tx_buf[0]<=8'h0A; tx_buf[1]<=8'h0D; tx_buf[2]<="R"; tx_buf[3]<="S"; tx_buf[4]<="T"; tx_buf[5]<=8'h0A; tx_buf[6]<=8'h0D; tx_len<=7; tx_pos<=0; st<=ST_TX; end
+                ST_RRD: if (wdog!=0) wdog<=wdog-10'd1; else begin put_w32(0, cpu_rrdata); if (reg_idx==26) begin tx_buf[8]<=8'h0A; tx_buf[9]<=8'h0D; tx_len<=10; end else begin tx_buf[8]<=8'h20; tx_len<=9; end tx_pos<=0; reg_idx<=reg_idx+8'd1; pending_cpu_cmd<=1; pending_cmd_val<=8'd5; pending_reg_idx<=reg_idx+8'd1; wdog<=10'd1023; st<=ST_TX; end
                 ST_TX: if (tx_pos < tx_len) begin m_axis_tx_tdata<=tx_buf[tx_pos]; m_axis_tx_tvalid<=1; tx_pos<=tx_pos+6'd1; end
                        else if (cmd_tok=="DM" && cnt_val>0) st<=ST_MRD; else if (cmd_tok=="DR" && reg_idx<27) st<=ST_RRD; else if (in_prompt) begin in_prompt<=0; st<=ST_CMD; end else st<=ST_PR;
                 ST_HLP: if (tx_pos < 6'd50) begin m_axis_tx_tdata<=(tx_pos<2)?tx_buf[tx_pos]:HLP_STR[(tx_pos-2)*8 +: 8]; m_axis_tx_tvalid<=1; tx_pos<=tx_pos+6'd1; end else st<=ST_PR;

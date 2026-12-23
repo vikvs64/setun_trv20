@@ -25,6 +25,10 @@ module tb_soc_gtb;
         if (rst100_n && dut.system_i.trv20_cdu_0_m_axis_tx_TVALID && dut.system_i.trv20_cdu_0_m_axis_tx_TREADY)
             $write("%c", dut.system_i.trv20_cdu_0_m_axis_tx_TDATA);
 
+    always @(posedge clk100)
+        if (rst100_n && dut.system_i.trv20_cpu_0.inst.st == 4'd3)
+            $display("[CPU] EX pc=%h slot=%b ir=%h", dut.system_i.trv20_cpu_0.inst.pc, dut.system_i.trv20_cpu_0.inst.slot, dut.system_i.trv20_cpu_0.inst.ir);
+
     // Инъекция байтов команд напрямую в AXI4-Stream вход CDU для ускорения симуляции
     task send_byte(input [7:0] ch);
         begin
@@ -57,7 +61,7 @@ module tb_soc_gtb;
         send_cmd("WM 28 AD877991 B39E7979 A482D379 B6817979 AD677979 AD517992 B3667979 AB307979 BD0D797A B1B67979\n", 4000);
         send_cmd("WM 50 B34A797A ABC4797B C0067979 7979798D 7979798F 79797979\n", 3000);
         send_cmd("T\n", 500);
-        send_cmd("R\n", 6000);
+        send_cmd("R\n", 25000);
         send_cmd("I\n", 500);
         send_cmd("DR\n", 3000);
         send_cmd("DM 5C 3\n", 1500);

@@ -24,13 +24,14 @@ export BOARD PART CLK_PERIOD TB
 
 CHECK_ENV = @which vivado >/dev/null 2>&1 || { echo "Ошибка: окружение Xilinx не активно! Выполните: make env VER=$(VER)"; exit 1; }
 
-.PHONY: help all env vivado vivado-gui sim waves bitstream save-bd program clean web docs docs-open
+.PHONY: help all update env vivado vivado-gui sim waves bitstream save-bd program clean web docs docs-open
 .DEFAULT_GOAL := help
 all: vivado
 
 help:
 	@echo ""
 	@echo "Основные команды проекта setun_trv20 (BOARD=$(BOARD), VER=$(VER)):"
+	@echo "  make update       - обновление репозитория из origin (git pull)"
 	@echo "  make env          - активация окружения Xilinx Vivado/Vitis"
 	@echo "  make vivado       - развёртывание и синтез проекта Vivado в sandbox/"
 	@echo "  make vivado-gui   - открытие проекта Vivado в графическом режиме"
@@ -44,6 +45,10 @@ help:
 	@echo "  make clean        - полная очистка песочницы и логов"
 	@echo "  make web          - запуск веб-сервера/интерфейса отладки"
 	@echo ""
+update:
+	git pull
+	git status -s
+
 env:
 	@bash --rcfile <(cat ~/.bashrc; echo 'source $(CURDIR)/scripts/env_xilinx $(VER); export PS1="(Xilinx $(VER)) "$$PS1')
 
