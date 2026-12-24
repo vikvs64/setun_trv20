@@ -1,16 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 620" width="920" height="620">
   <style>
-    .bg { fill: #0f172a; }
-    .card { fill: #1e293b; stroke: #334155; stroke-width: 1.5; rx: 8; }
-    .hdr { fill: #f8fafc; font: bold 20px sans-serif; }
-    .sub { fill: #94a3b8; font: 13px sans-serif; }
-    .sec { fill: #38bdf8; font: bold 15px sans-serif; }
-    .th  { fill: #e2e8f0; font: bold 12px monospace; }
-    .td  { fill: #cbd5e1; font: 12px monospace; }
-    .hi  { fill: #34d399; font: bold 12px monospace; }
-    .box { fill: #0f172a; stroke: #38bdf8; stroke-width: 1.5; rx: 6; }
-    .wire { stroke: #94a3b8; stroke-width: 1.5; fill: none; }
-    .lbl { fill: #f1f5f9; font: bold 12px monospace; }
+    .bg { fill: #e2e8f0; }
+    .card { fill: #f1f5f9; stroke: #94a3b8; stroke-width: 1.5; rx: 8; }
+    .hdr { fill: #0f172a; font: bold 20px sans-serif; }
+    .sub { fill: #475569; font: 13px sans-serif; }
+    .sec { fill: #0369a1; font: bold 15px sans-serif; }
+    .th  { fill: #1e293b; font: bold 12px monospace; }
+    .td  { fill: #334155; font: 12px monospace; }
+    .hi  { fill: #047857; font: bold 12px monospace; }
+    .box { fill: #e2e8f0; stroke: #0369a1; stroke-width: 1.5; rx: 6; }
+    .wire { stroke: #475569; stroke-width: 1.5; fill: none; }
+    .lbl { fill: #0f172a; font: bold 12px monospace; }
   </style>
   <rect class="bg" width="920" height="620"/>
   <text class="hdr" x="28" y="38">TRV20: Троичные сумматоры и режимы знакового / беззнакового сложения</text>
@@ -18,7 +18,7 @@
 
   <rect class="card" x="24" y="78" width="872" height="245"/>
   <text class="sec" x="40" y="104">01. Сводная таблица 4 режимов суммирования одного трита (S = A + B + Cin)</text>
-  <line x1="40" y1="114" x2="880" y2="114" stroke="#334155"/>
+  <line x1="40" y1="114" x2="880" y2="114" stroke="#94a3b8"/>
   <text class="th" x="42"  y="134">Режим</text>
   <text class="th" x="155" y="134">Вход A</text>
   <text class="th" x="275" y="134">Вход B</text>
@@ -53,7 +53,7 @@
 
   <rect class="card" x="24" y="342" width="872" height="252"/>
   <text class="sec" x="40" y="368">02. Структурная схема одноразрядного троичного сумматора (1 трит = 2 бита)</text>
-  <line x1="40" y1="378" x2="880" y2="378" stroke="#334155"/>
+  <line x1="40" y1="378" x2="880" y2="378" stroke="#94a3b8"/>
 
   <rect class="box" x="52" y="405" width="145" height="44"/>
   <text class="lbl" x="66" y="432">Трит A [1:0]</text>

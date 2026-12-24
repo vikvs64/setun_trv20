@@ -1,7 +1,8 @@
 <svg class="light" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 809 248" width="809" height="248" id="m9c2938__root" data-diagram-type="ascii">
+  <rect x="0" y="0" width="809" height="248" rx="14" fill="#e2e8f0"/>
   <style data-mercat-style="universal">.mercat text{font-family:'Google Sans',Roboto,Arial,sans-serif;fill:var(--m-text);dominant-baseline:central}.mercat .m-edge .m-path{fill:none;stroke:var(--m-line);stroke-width:1.5px}.mercat .m-note .m-label{fill:var(--m-note-text)}.mercat .t-label{font-size:13px;font-weight:500}</style>
-  <style data-mercat-style="theme-light">#m9c2938__root{--m-text:#1f1f1f;--m-line:#545454;--m-note-text:#1f1f1f}</style>
-  <style data-mercat-style="theme-dark">#m9c2938__root.dark{--m-text:#e3e3e3;--m-line:#bfbfbf;--m-note-text:#e3e3e3}</style>
+  <style data-mercat-style="theme-light">#m9c2938__root{--m-text:#1e293b;--m-line:#475569;--m-note-text:#1e293b}</style>
+  <style data-mercat-style="theme-dark">#m9c2938__root.dark{--m-text:#f1f5f9;--m-line:#cbd5e1;--m-note-text:#f1f5f9}</style>
   <style data-mercat-style="type">#m9c2938__root .bus-line{fill:none;stroke:var(--m-line);stroke-width:1.5px;stroke-linecap:round;stroke-linejoin:round}#m9c2938__root .annotation-text{fill:var(--m-text);font-size:13px;font-weight:500;white-space:pre}</style>
   <style data-mercat-style="diagram">#m9c2938__root text{font-family:Google Sans Mono, Roboto Mono, monospace}</style>
   <g class="mercat mercat-ascii">

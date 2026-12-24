@@ -49,7 +49,7 @@
   <line x1="365" y1="210" x2="390" y2="210" stroke="#334155" stroke-width="2" marker-end="url(#arr)"/>
   <line x1="727" y1="210" x2="753" y2="210" stroke="#334155" stroke-width="2" marker-end="url(#arr)"/>
 
-  <rect x="30" y="370" width="1060" height="315" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+  <rect x="30" y="370" width="1060" height="315" rx="10" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="2"/>
   <text x="560" y="400" font-size="16" font-weight="bold" fill="#0f172a" text-anchor="middle">Форматы кодирования инструкций в 20-тритном слове [19:0]</text>
 
   <text x="55" y="432" font-size="13" font-weight="bold" fill="#1e3a8a">1. Setun-10 (Трит[19] = '0' — две 9-тритные команды Сетуни):</text>

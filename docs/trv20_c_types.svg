@@ -1,70 +1,70 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 660" width="1160" height="660" font-family="system-ui, -apple-system, sans-serif">
-  <rect width="1160" height="660" fill="#0f172a"/>
-  <text x="580" y="34" fill="#f8fafc" font-size="19" font-weight="bold" text-anchor="middle">Система типов языка Си (&lt;trv20.h&gt;) для троичного процессора TRV20</text>
-  <text x="580" y="55" fill="#94a3b8" font-size="12" text-anchor="middle">Симметричная и смещённая троичная арифметика + совместимость с двоичными байтами через BRAM-мост T-Bus-20</text>
+  <rect width="1160" height="660" fill="#e2e8f0"/>
+  <text x="580" y="34" fill="#0f172a" font-size="19" font-weight="bold" text-anchor="middle">Система типов языка Си (&lt;trv20.h&gt;) для троичного процессора TRV20</text>
+  <text x="580" y="55" fill="#475569" font-size="12" text-anchor="middle">Симметричная и смещённая троичная арифметика + совместимость с двоичными байтами через BRAM-мост T-Bus-20</text>
 
   <!-- ЗАГОЛОВОК ТАБЛИЦЫ -->
-  <rect x="30" y="75" width="1100" height="36" rx="6" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
-  <text x="50" y="98" fill="#7dd3fc" font-size="13" font-weight="bold">Тип в C (&lt;trv20.h&gt;)</text>
-  <text x="275" y="98" fill="#7dd3fc" font-size="13" font-weight="bold">Размер в тритах</text>
-  <text x="455" y="98" fill="#7dd3fc" font-size="13" font-weight="bold">Диапазон значений</text>
-  <text x="720" y="98" fill="#7dd3fc" font-size="13" font-weight="bold">Назначение и представление в машине</text>
+  <rect x="30" y="75" width="1100" height="36" rx="6" fill="#f1f5f9" stroke="#0369a1" stroke-width="1.5"/>
+  <text x="50" y="98" fill="#0369a1" font-size="13" font-weight="bold">Тип в C (&lt;trv20.h&gt;)</text>
+  <text x="275" y="98" fill="#0369a1" font-size="13" font-weight="bold">Размер в тритах</text>
+  <text x="455" y="98" fill="#0369a1" font-size="13" font-weight="bold">Диапазон значений</text>
+  <text x="720" y="98" fill="#0369a1" font-size="13" font-weight="bold">Назначение и представление в машине</text>
 
   <!-- СТРОКА 1: trit_t -->
-  <rect x="30" y="117" width="1100" height="44" rx="5" fill="#0f172a" stroke="#10b981"/>
-  <text x="50" y="144" fill="#6ee7b7" font-size="13" font-weight="bold">trit_t</text>
-  <text x="275" y="144" fill="#e2e8f0" font-size="12">1 трит (2 бита)</text>
-  <text x="455" y="144" fill="#fde68a" font-size="12" font-weight="bold">[-1 : +1]  (3 состояния)</text>
-  <text x="720" y="144" fill="#cbd5e1" font-size="12">Симметричная логика: TRIT_NEG (-1), TRIT_ZERO (0), TRIT_POS (+1)</text>
+  <rect x="30" y="117" width="1100" height="44" rx="5" fill="#e2e8f0" stroke="#047857"/>
+  <text x="50" y="144" fill="#065f46" font-size="13" font-weight="bold">trit_t</text>
+  <text x="275" y="144" fill="#1e293b" font-size="12">1 трит (2 бита)</text>
+  <text x="455" y="144" fill="#92400e" font-size="12" font-weight="bold">[-1 : +1]  (3 состояния)</text>
+  <text x="720" y="144" fill="#334155" font-size="12">Симметричная логика: TRIT_NEG (-1), TRIT_ZERO (0), TRIT_POS (+1)</text>
 
   <!-- СТРОКА 2: utrit_t -->
-  <rect x="30" y="167" width="1100" height="44" rx="5" fill="#0f172a" stroke="#10b981"/>
-  <text x="50" y="194" fill="#6ee7b7" font-size="13" font-weight="bold">utrit_t</text>
-  <text x="275" y="194" fill="#e2e8f0" font-size="12">1 трит (2 бита)</text>
-  <text x="455" y="194" fill="#fde68a" font-size="12" font-weight="bold">[0 : 2]  (3 состояния)</text>
-  <text x="720" y="194" fill="#cbd5e1" font-size="12">Смещённый трит: 0, 1, 2 (1-в-1 соответствует кодировке 00, 01, 10 на шине)</text>
+  <rect x="30" y="167" width="1100" height="44" rx="5" fill="#e2e8f0" stroke="#047857"/>
+  <text x="50" y="194" fill="#065f46" font-size="13" font-weight="bold">utrit_t</text>
+  <text x="275" y="194" fill="#1e293b" font-size="12">1 трит (2 бита)</text>
+  <text x="455" y="194" fill="#92400e" font-size="12" font-weight="bold">[0 : 2]  (3 состояния)</text>
+  <text x="720" y="194" fill="#334155" font-size="12">Смещённый трит: 0, 1, 2 (1-в-1 соответствует кодировке 00, 01, 10 на шине)</text>
 
   <!-- СТРОКА 3: tryte_t -->
-  <rect x="30" y="217" width="1100" height="44" rx="5" fill="#0f172a" stroke="#38bdf8"/>
-  <text x="50" y="244" fill="#7dd3fc" font-size="13" font-weight="bold">tryte_t</text>
-  <text x="275" y="244" fill="#e2e8f0" font-size="12">1 трайт = 5 тритов</text>
-  <text x="455" y="244" fill="#fde68a" font-size="12" font-weight="bold">[-121 : +121]  (243 знач.)</text>
-  <text x="720" y="244" fill="#cbd5e1" font-size="12">Симметричный «троичный байт» (упаковывается в 1 байт 0x00..0xF2, 0 = 0x79)</text>
+  <rect x="30" y="217" width="1100" height="44" rx="5" fill="#e2e8f0" stroke="#0369a1"/>
+  <text x="50" y="244" fill="#0369a1" font-size="13" font-weight="bold">tryte_t</text>
+  <text x="275" y="244" fill="#1e293b" font-size="12">1 трайт = 5 тритов</text>
+  <text x="455" y="244" fill="#92400e" font-size="12" font-weight="bold">[-121 : +121]  (243 знач.)</text>
+  <text x="720" y="244" fill="#334155" font-size="12">Симметричный «троичный байт» (упаковывается в 1 байт 0x00..0xF2, 0 = 0x79)</text>
 
   <!-- СТРОКА 4: utryte_t -->
-  <rect x="30" y="267" width="1100" height="44" rx="5" fill="#0f172a" stroke="#38bdf8"/>
-  <text x="50" y="294" fill="#7dd3fc" font-size="13" font-weight="bold">utryte_t</text>
-  <text x="275" y="294" fill="#e2e8f0" font-size="12">1 трайт = 5 тритов</text>
-  <text x="455" y="294" fill="#fde68a" font-size="12" font-weight="bold">[0 : 242]  (243 знач.)</text>
-  <text x="720" y="294" fill="#cbd5e1" font-size="12">Смещённый трайт (без знака, 1-в-1 совпадает с упакованным байтом BRAM)</text>
+  <rect x="30" y="267" width="1100" height="44" rx="5" fill="#e2e8f0" stroke="#0369a1"/>
+  <text x="50" y="294" fill="#0369a1" font-size="13" font-weight="bold">utryte_t</text>
+  <text x="275" y="294" fill="#1e293b" font-size="12">1 трайт = 5 тритов</text>
+  <text x="455" y="294" fill="#92400e" font-size="12" font-weight="bold">[0 : 242]  (243 знач.)</text>
+  <text x="720" y="294" fill="#334155" font-size="12">Смещённый трайт (без знака, 1-в-1 совпадает с упакованным байтом BRAM)</text>
 
   <!-- СТРОКА 5: int8_t / signed char -->
-  <rect x="30" y="317" width="1100" height="44" rx="5" fill="#0f172a" stroke="#f59e0b"/>
-  <text x="50" y="344" fill="#fcd34d" font-size="13" font-weight="bold">int8_t / signed char</text>
-  <text x="275" y="344" fill="#e2e8f0" font-size="12">6 тритов (в слове 20т)</text>
-  <text x="455" y="344" fill="#fde68a" font-size="12" font-weight="bold">[-128 : +127]  (256 знач.)</text>
-  <text x="720" y="344" fill="#cbd5e1" font-size="12">Стандартный знаковый байт (вмещается в 6 тритов [-364..+364])</text>
+  <rect x="30" y="317" width="1100" height="44" rx="5" fill="#e2e8f0" stroke="#b45309"/>
+  <text x="50" y="344" fill="#92400e" font-size="13" font-weight="bold">int8_t / signed char</text>
+  <text x="275" y="344" fill="#1e293b" font-size="12">6 тритов (в слове 20т)</text>
+  <text x="455" y="344" fill="#92400e" font-size="12" font-weight="bold">[-128 : +127]  (256 знач.)</text>
+  <text x="720" y="344" fill="#334155" font-size="12">Стандартный знаковый байт (вмещается в 6 тритов [-364..+364])</text>
 
   <!-- СТРОКА 6: uint8_t / char -->
-  <rect x="30" y="367" width="1100" height="44" rx="5" fill="#0f172a" stroke="#f59e0b"/>
-  <text x="50" y="394" fill="#fcd34d" font-size="13" font-weight="bold">uint8_t / char</text>
-  <text x="275" y="394" fill="#e2e8f0" font-size="12">6 тритов (в слове 20т)</text>
-  <text x="455" y="394" fill="#fde68a" font-size="12" font-weight="bold">[0 : 255]  (256 знач.)</text>
-  <text x="720" y="394" fill="#cbd5e1" font-size="12">Беззнаковый байт ASCII / UART / периферии (без потери кодов 243..255)</text>
+  <rect x="30" y="367" width="1100" height="44" rx="5" fill="#e2e8f0" stroke="#b45309"/>
+  <text x="50" y="394" fill="#92400e" font-size="13" font-weight="bold">uint8_t / char</text>
+  <text x="275" y="394" fill="#1e293b" font-size="12">6 тритов (в слове 20т)</text>
+  <text x="455" y="394" fill="#92400e" font-size="12" font-weight="bold">[0 : 255]  (256 знач.)</text>
+  <text x="720" y="394" fill="#334155" font-size="12">Беззнаковый байт ASCII / UART / периферии (без потери кодов 243..255)</text>
 
   <!-- СТРОКА 7: int / int32_t / void* -->
-  <rect x="30" y="417" width="1100" height="48" rx="5" fill="#172554" stroke="#60a5fa" stroke-width="1.5"/>
-  <text x="50" y="446" fill="#93c5fd" font-size="13" font-weight="bold">int / int32_t / void*</text>
+  <rect x="30" y="417" width="1100" height="48" rx="5" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="50" y="446" fill="#1e40af" font-size="13" font-weight="bold">int / int32_t / void*</text>
   <text x="275" y="446" fill="#e0f2fe" font-size="12" font-weight="bold">20 тритов (4 трайта)</text>
-  <text x="455" y="446" fill="#fde68a" font-size="12" font-weight="bold">[-1 743 392 200 : +1 743 392 200]</text>
+  <text x="455" y="446" fill="#92400e" font-size="12" font-weight="bold">[-1 743 392 200 : +1 743 392 200]</text>
   <text x="720" y="446" fill="#e0f2fe" font-size="12">Машинное слово TRV20: sizeof(int) == sizeof(char) == sizeof(void*) == 1 слово</text>
 
   <!-- НИЖНИЙ БЛОК: МОСТ ПЕРИФЕРИИ IO SMARTCONNECT -->
-  <rect x="30" y="485" width="1100" height="150" rx="10" fill="#1e293b" stroke="#10b981" stroke-width="1.5"/>
-  <text x="50" y="514" fill="#6ee7b7" font-size="14" font-weight="bold">Прозрачное преобразование типов на границе ВВ: Главный SmartConnect ↔ trv20_io_bridge ↔ IO SmartConnect</text>
+  <rect x="30" y="485" width="1100" height="150" rx="10" fill="#f1f5f9" stroke="#047857" stroke-width="1.5"/>
+  <text x="50" y="514" fill="#065f46" font-size="14" font-weight="bold">Прозрачное преобразование типов на границе ВВ: Главный SmartConnect ↔ trv20_io_bridge ↔ IO SmartConnect</text>
 
-  <text x="50" y="540" fill="#e2e8f0" font-size="12">1. Полная прозрачность ядра и памяти: CPU, T-Bus-20 и BRAM/DDR3 работают исключительно с упакованными трайтами [0..242].</text>
-  <text x="50" y="564" fill="#cbd5e1" font-size="12">2. Выделенный IO SmartConnect (окно 0x0100_0000): объединяет стандартные двоичные контроллеры (UARTLite, GPIO, SPI, Timer).</text>
-  <text x="50" y="588" fill="#cbd5e1" font-size="12">3. Мост trv20_io_bridge (AXI4-Lite Slave ↔ AXI4-Lite Master, 1 × RAMB18): при записи в ВВ переводит трайты в двоичный байт [0..255],</text>
-  <text x="70" y="608" fill="#7dd3fc" font-size="11">а при чтении из ВВ (например, UART RX 0x00..0xFF) кодирует любой двоичный байт в валидные трайты [0..242] без исключений на шине.</text>
+  <text x="50" y="540" fill="#1e293b" font-size="12">1. Полная прозрачность ядра и памяти: CPU, T-Bus-20 и BRAM/DDR3 работают исключительно с упакованными трайтами [0..242].</text>
+  <text x="50" y="564" fill="#334155" font-size="12">2. Выделенный IO SmartConnect (окно 0x0100_0000): объединяет стандартные двоичные контроллеры (UARTLite, GPIO, SPI, Timer).</text>
+  <text x="50" y="588" fill="#334155" font-size="12">3. Мост trv20_io_bridge (AXI4-Lite Slave ↔ AXI4-Lite Master, 1 × RAMB18): при записи в ВВ переводит трайты в двоичный байт [0..255],</text>
+  <text x="70" y="608" fill="#0369a1" font-size="11">а при чтении из ВВ (например, UART RX 0x00..0xFF) кодирует любой двоичный байт в валидные трайты [0..242] без исключений на шине.</text>
 </svg>
