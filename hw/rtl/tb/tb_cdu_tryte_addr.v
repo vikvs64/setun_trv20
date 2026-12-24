@@ -1,6 +1,6 @@
 /**
  * @file tb_cdu_tryte_addr.v
- * @brief Тестбенч проверки троичной адресации CDU при переходе через границу трайта (0x3C8 -> 0x400).
+ * @brief Тестбенч проверки девятеричной адресации целых слов CDU через границу трайта (288 -> 300).
  */
 `timescale 1ns / 1ps
 `default_nettype none
@@ -32,7 +32,7 @@ module tb_cdu_tryte_addr;
     );
 
     trv20_tbus_adapter u_adp (
-        .clk(clk), .rst_n(rst_n), .tbus_out(40'h55_5555_5555), .tbus_in(), .tbus_err(), .tbus_as(0), .tbus_we(0), .tbus_valid(0), .tbus_ready(),
+        .clk(clk), .rst_n(rst_n), .tbus_out(40'h55_5555_5555), .tbus_in(), .tbus_err(), .tbus_as(1'b0), .tbus_we(1'b0), .tbus_valid(1'b0), .tbus_ready(),
         .cdu_tbus_out(cdu_tout), .cdu_tbus_in(cdu_tin), .cdu_tbus_err(cdu_terr), .cdu_tbus_as(cdu_tas), .cdu_tbus_we(cdu_twe), .cdu_tbus_valid(cdu_tval), .cdu_tbus_ready(cdu_trdy),
         .m_axi_awaddr(awaddr), .m_axi_awprot(awprot), .m_axi_awvalid(awvalid), .m_axi_awready(1'b1),
         .m_axi_wdata(wdata), .m_axi_wstrb(wstrb), .m_axi_wvalid(wvalid), .m_axi_wready(1'b1),
@@ -47,6 +47,7 @@ module tb_cdu_tryte_addr;
         if (awvalid && wvalid) begin captured_aw[wr_cnt] <= awaddr; wr_cnt <= wr_cnt + 1; mem[awaddr[10:2]] <= wdata; end
         rvalid <= arvalid;
         if (arvalid) rdata <= mem[araddr[10:2]];
+        if (tx_valid) $write("%c", tx_data);
     end
 
     task send_str(input [8*64-1:0] s, input integer len);
@@ -62,16 +63,16 @@ module tb_cdu_tryte_addr;
 
     initial begin
         #30 rst_n = 1; #100;
-        // Пакетная запись 3 слов с переходом через невалидный диапазон байтов 243..255
-        send_str("WM 3C4 11111111 22222222 33333333\n", 34);
-        #5000;
-        if (wr_cnt !== 3 || captured_aw[0] !== 32'h3C4 || captured_aw[1] !== 32'h3C8 || captured_aw[2] !== 32'h400) begin
-            $display("FAIL WM: cnt=%0d a0=%h a1=%h a2=%h", wr_cnt, captured_aw[0], captured_aw[1], captured_aw[2]); $finish;
+        // Пакетная запись 3 слов с переходом через границу трайта: слово 288 (242) -> 300 (243) -> 301 (244)
+        send_str("WM 288 1111111111 2222222222 3333333333\n", 40);
+        #6000;
+        if (wr_cnt !== 3 || captured_aw[0] !== 32'h3C8 || captured_aw[1] !== 32'h400 || captured_aw[2] !== 32'h404) begin
+            $display("\nFAIL WM: cnt=%0d a0=%h a1=%h a2=%h", wr_cnt, captured_aw[0], captured_aw[1], captured_aw[2]); $finish;
         end
-        $display("PASS WM: 0x3C4 -> 0x3C8 -> 0x400 (skipped tryte hole 0x3CC..0x3FC)!");
-        send_str("DM 3C4 3\n", 9);
-        #5000;
-        $display("PASS DM: ternary dump across boundary completed!");
+        $display("\nPASS WM: nonary word 288 -> 300 -> 301 (AXI 0x3C8 -> 0x400 -> 0x404)!");
+        send_str("DM 288 3\n", 9);
+        #6000;
+        $display("\nPASS DM: nonary dump across boundary completed!");
         $finish;
     end
 endmodule

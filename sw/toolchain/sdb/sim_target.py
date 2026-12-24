@@ -1,3 +1,4 @@
+from ..core.ternary import word_to_nonary, int_to_nonary
 from ..core.ternary import int_to_trits, trits_to_int, pack_word_from_trits, unpack_word_to_trits, format_trits20, decode_trv20_float, decode_setun_fp_pair
 from ..core.isa import REG_ABI
 from ..emu.cpu import Trv20Cpu
@@ -76,7 +77,7 @@ class SimTarget(SdbTarget):
         regs_list = []
         for i, (rname, alias) in enumerate(REG_ABI):
             w = c.s_base if i == 4 else pack_word_from_trits(int_to_trits(c.regs[i], 20))
-            regs_list.append({"idx": i, "name": rname, "alias": alias, "val": c.regs[i], "hex": f"0x{w:08X}"})
+            regs_list.append({"idx": i, "name": rname, "alias": alias, "val": c.regs[i], "hex": f"0x{w:08X}", "nonary": word_to_nonary(w)})
 
         max_addr = max(128, (max(c.mem.keys()) + 8) if c.mem else 128)
         return {
@@ -97,7 +98,7 @@ class SimTarget(SdbTarget):
             "call_stack": list(c.call_stack),
             "uart_tx": c.mmio.tx_log,
             "active_blocks": c.active_blocks,
-            "mem_words": [{"addr": a, "hex": f"0x{c.mem.get(a, 0x79797979):08X}",
+            "mem_words": [{"addr": a, "addr_non": int_to_nonary(a).rjust(4, "0"), "hex": f"0x{c.mem.get(a, 0x79797979):08X}", "nonary": word_to_nonary(c.mem.get(a, 0x79797979)),
                            "trits": format_trits20(c.mem.get(a, 0x79797979)),
                            "val": trits_to_int(unpack_word_to_trits(c.mem.get(a, 0x79797979))[:18]),
                            "flt": f"{decode_trv20_float(c.mem.get(a, 0x79797979))[0]:.6g}", "fp_pair": f"{decode_setun_fp_pair(c.mem.get(a, 0x79797979), c.mem.get(a+1, 0x79797979))[0]:.8g}", "used": a in c.mem}

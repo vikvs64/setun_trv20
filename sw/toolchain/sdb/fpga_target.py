@@ -1,5 +1,12 @@
-import struct
-from ..core.ternary import word_idx_to_axi_addr, trits_to_int, int_to_trits, pack_word_from_trits, unpack_word_to_trits, format_trits20, decode_trv20_float, decode_setun_fp_pair
+"""@file fpga_target.py
+@brief Аппаратный драйвер отладчика sdb для связи с CDU (девятеричный CLI-протокол 0..8) на плате PZ-A7100-KFB.
+"""
+import time
+from ..core.ternary import (
+    trits_to_int, int_to_trits, pack_word_from_trits, unpack_word_to_trits,
+    format_trits20, decode_trv20_float, decode_setun_fp_pair,
+    word_to_nonary, nonary_to_word, int_to_nonary, nonary_to_int, POW3
+)
 from ..core.isa import REG_ABI
 from .backend import SdbTarget
 
@@ -8,9 +15,12 @@ try:
 except ImportError:
     serial = None
 
+def _is_nonary10(tok: str) -> bool:
+    return len(tok) == 10 and all(c in "012345678" for c in tok)
+
 class FpgaUartTarget(SdbTarget):
-    """Аппаратный драйвер sdb для общения с CDU v2 (ASCII CLI) на плате PZ-A7100-KFB."""
-    name = "FPGA PZ-A7100-KFB (CDU v2)"
+    """Аппаратный драйвер sdb для общения с CDU (девятеричный ASCII CLI) на плате PZ-A7100-KFB."""
+    name = "FPGA PZ-A7100-KFB (CDU Nonary)"
 
     def __init__(self, port: str = "/dev/ttyUSB2", baud: int = 115200):
         self.port, self.baud, self.ser = port, baud, None
@@ -34,7 +44,11 @@ class FpgaUartTarget(SdbTarget):
     def _cmd(self, payload: bytes) -> str:
         self._ensure_open()
         self.ser.reset_input_buffer()
-        self.ser.write(payload)
+        for off in range(0, len(payload), 12):
+            self.ser.write(payload[off:off+12])
+            self.ser.flush()
+            if off + 12 < len(payload):
+                time.sleep(0.002)
         raw = self.ser.read_until(b"TRV2>")
         txt = raw.decode("ascii", errors="ignore")
         if txt.endswith("TRV2>"): txt = txt[:-5]
@@ -42,12 +56,13 @@ class FpgaUartTarget(SdbTarget):
 
     def _parse_pc_st(self, resp: str):
         for tok in resp.split():
-            if tok.startswith("pc="): self.cached_pc = int(tok[3:], 16)
-            elif tok.startswith("st="):
-                st = int(tok[3:], 16)
+            if tok.startswith("pc=") and _is_nonary10(tok[3:]):
+                self.cached_pc = nonary_to_int(tok[3:])
+            elif tok.startswith("st=") and all(c in "012345678" for c in tok[3:]):
+                st = nonary_to_int(tok[3:])
                 self.cached_halted = bool(st & 1); self.cached_hit_bp = bool(st & 2)
-            elif len(tok) == 8 and all(c in "0123456789ABCDEFabcdef" for c in tok):
-                self.cached_pc = int(tok, 16)
+            elif _is_nonary10(tok):
+                self.cached_pc = nonary_to_int(tok)
 
     def ping(self) -> bool:
         self._ensure_open()
@@ -61,6 +76,7 @@ class FpgaUartTarget(SdbTarget):
     def step(self, count: int = 1) -> str:
         if count >= 10000:
             self._cmd(b"R")
+            time.sleep(0.05)
             self._parse_pc_st(self._cmd(b"P"))
         else:
             for _ in range(count):
@@ -73,10 +89,10 @@ class FpgaUartTarget(SdbTarget):
         addrs = sorted(mem.keys()); idx = 0
         while idx < len(addrs):
             st_a = addrs[idx]; chunk = [mem[st_a]]
-            while len(chunk) < 16 and (idx + len(chunk)) < len(addrs) and addrs[idx + len(chunk)] == st_a + len(chunk):
+            while len(chunk) < 4 and (idx + len(chunk)) < len(addrs) and addrs[idx + len(chunk)] == st_a + len(chunk):
                 chunk.append(mem[st_a + len(chunk)])
-            words_hex = " ".join(f"{w & 0xFFFFFFFF:08X}" for w in chunk)
-            self._cmd(f"WM {word_idx_to_axi_addr(st_a):X} {words_hex}\n".encode("ascii"))
+            words_non = " ".join(word_to_nonary(w & 0xFFFFFFFF) for w in chunk)
+            self._cmd(f"WM {int_to_nonary(st_a)} {words_non}\n".encode("ascii"))
             idx += len(chunk)
         self.cached_mem = dict(mem)
 
@@ -89,27 +105,27 @@ class FpgaUartTarget(SdbTarget):
 
     def read_regs(self) -> list[int]:
         resp = self._cmd(b"DR\n")
-        words = [int(t, 16) for t in resp.split() if len(t) == 8]
+        words = [nonary_to_word(t) for t in resp.split() if _is_nonary10(t)]
         if len(words) >= 27:
             self.cached_regs = [trits_to_int(unpack_word_to_trits(w)[:18]) for w in words[:27]]
         return list(self.cached_regs)
 
     def write_reg(self, idx: int, val: int) -> None:
         w = pack_word_from_trits(int_to_trits(val, 20))
-        self._cmd(f"WR {idx:X} {w:08X}\n".encode("ascii"))
+        self._cmd(f"WR {int_to_nonary(idx)} {word_to_nonary(w)}\n".encode("ascii"))
 
     def read_mem(self, start_addr: int, count: int) -> dict[int, int]:
         res = {}
         for off in range(0, count, 16):
             n = min(16, count - off)
-            resp = self._cmd(f"DM {word_idx_to_axi_addr(start_addr + off):X} {n:X}\n".encode("ascii"))
-            words = [int(t, 16) for t in resp.split() if len(t) == 8]
+            resp = self._cmd(f"DM {int_to_nonary(start_addr + off)} {int_to_nonary(n)}\n".encode("ascii"))
+            words = [nonary_to_word(t) for t in resp.split() if _is_nonary10(t)]
             for i, w in enumerate(words):
                 res[start_addr + off + i] = w; self.cached_mem[start_addr + off + i] = w
         return res
 
     def write_mem(self, addr: int, word: int) -> None:
-        self._cmd(f"WM {word_idx_to_axi_addr(addr):X} {word & 0xFFFFFFFF:08X}\n".encode("ascii"))
+        self._cmd(f"WM {int_to_nonary(addr)} {word_to_nonary(word & 0xFFFFFFFF)}\n".encode("ascii"))
         self.cached_mem[addr] = word & 0xFFFFFFFF
 
     def send_uart_rx(self, text: str) -> None: pass

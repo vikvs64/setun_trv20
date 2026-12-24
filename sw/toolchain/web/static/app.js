@@ -1,3 +1,7 @@
+/**
+ * @file app.js
+ * @brief Фронтенд отладчика и эмулятора TRV20 / Сетунь IDE.
+ */
 window._focusMode = 'c';
 window._running = false;
 window._termTx = '';
@@ -91,7 +95,7 @@ function renderListing(rows, curPc, curSlot, isHalted, bps, curCLine) {
 
 function render(st) {
   if (!st || st.status !== 'ok') return;
-  document.getElementById('r-pc').textContent = `${st.pc}.${st.slot}`;
+  document.getElementById('r-pc').textContent = `${st.pc_nonary || String(st.pc).padStart(4, '0')}.${st.slot}`;
   document.getElementById('r-omega').textContent = st.omega;
   document.getElementById('r-sdec').textContent = st.s;
   document.getElementById('r-sfp').textContent = `(${(st.s / 14348907).toFixed(6)})`;
@@ -117,22 +121,38 @@ function render(st) {
       const prev = window._prevRegs[r.idx];
       const changed = (prev !== undefined && prev !== r.val);
       window._prevRegs[r.idx] = r.val;
-      const disp = (r.idx === 4) ? r.hex : (changed ? `${prev} → <b>${r.val}</b>` : `${r.val} (${r.hex.slice(2)})`);
-      return `<div class="reg-item ${cls} ${changed ? 'reg-changed' : ''}" title="${r.hex}"><span><b>${r.name}</b> <small style="color:#94a3b8">${r.alias}</small></span><span>${disp}</span></div>`;
+      const non = r.nonary || '4444444444';
+      const disp = (r.idx === 4) ? non : (changed ? `${prev} → <b>${r.val}</b> [${non}]` : `${r.val} (${non})`);
+      return `<div class="reg-item ${cls} ${changed ? 'reg-changed' : ''}" title="9-ричный: ${non}"><span><b>${r.name}</b> <small style="color:#94a3b8">${r.alias}</small></span><span>${disp}</span></div>`;
     }).join('');
   }
 
   window._prevMem = window._prevMem || {};
   if (st.mem_words) {
     document.getElementById('mem-view').innerHTML = st.mem_words.map(m => {
-      const prevHex = window._prevMem[m.addr];
-      const changed = (prevHex !== undefined && prevHex !== m.hex);
-      window._prevMem[m.addr] = m.hex;
+      /** @brief Переводит 20 тритов (-,0,+) в 10-значный 9-ричный код (0..8). */
+      const tritsToNonary = (t) => {
+        const c = (t || '').replace(/[^-+0]/g, '');
+        if (c.length < 20) return '4444444444';
+        let r = '';
+        for (let i = 0; i < 20; i += 2) {
+          const h = c[i] === '+' ? 1 : (c[i] === '-' ? -1 : 0);
+          const l = c[i + 1] === '+' ? 1 : (c[i + 1] === '-' ? -1 : 0);
+          r += String(h * 3 + l + 4);
+        }
+        return r;
+      };
+      const curNon = m.nonary || tritsToNonary(m.trits);
+      const prevNon = window._prevMem[m.addr];
+      const changed = (prevNon !== undefined && prevNon !== curNon);
+      window._prevMem[m.addr] = curNon;
       const isPc = (m.addr === st.pc);
       const rowId = changed ? 'cur-mem-changed' : (isPc ? 'cur-mem-pc' : '');
       const bg = changed ? 'background:#1e3a8a;color:#93c5fd;font-weight:bold;' : (isPc ? 'background:#1e3a8a;color:#93c5fd;' : (m.used ? 'color:#e2e8f0;' : 'color:#475569;'));
-      const valStr = changed ? `${prevHex} → <b>${m.hex}</b> (${m.val})` : `${m.hex} (${m.val})`;
-      return `<div id="${rowId}" style="white-space:pre;${bg}">[${String(m.addr).padStart(4, '0')}] ${valStr} | <span style="color:#a78bfa">${m.trits}</span></div>`;
+      const aStr = m.addr_non || String(m.addr).padStart(4, '0');
+      const nonDisp = changed ? `${prevNon} → <b>${curNon}</b>` : curNon;
+      const fpVal = (m.val / 14348907).toFixed(6);
+      return `<div id="${rowId}" style="white-space:pre;${bg}">[${aStr}] ${nonDisp} | <span style="color:#a78bfa">${m.trits}</span> | ${m.val} | <span style="color:#38bdf8">${fpVal}</span></div>`;
     }).join('');
   }
 
@@ -143,7 +163,7 @@ function render(st) {
   else if (st.waiting_rx) { document.getElementById('status').textContent = '⌨ Ожидание ввода в консоль...'; document.getElementById('status').style.color = '#38bdf8'; const tEl = document.getElementById('term'); if (tEl) tEl.focus(); }
   document.getElementById('disasm').innerHTML = (st.mem_dump || []).map(r => {
     const isCur = (r.addr === st.pc);
-    return `<div class="${isCur ? 'cur' : ''}">[${String(r.addr).padStart(3, '0')}] ${r.hex} -> ${escHtml(r.disasm || '')}</div>`;
+    return `<div class="${isCur ? 'cur' : ''}">[${r.addr_non || String(r.addr).padStart(4, '0')}] ${r.nonary || ''} -> ${escHtml(r.disasm || '')}</div>`;
   }).join('');
 }
 

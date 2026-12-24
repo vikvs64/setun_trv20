@@ -113,3 +113,35 @@ def word_idx_to_axi_addr(idx: int) -> int:
         packed |= (u % 243) << (b * 8)
         u //= 243
     return (packed << 2) & 0xFFFFFFFF
+
+def word_to_nonary(word: int) -> str:
+    """Преобразует упакованное 20-тритное слово (u32) в 10-символьную девятеричную строку (0..8)."""
+    t = unpack_word_to_trits(word)
+    digits = [str(t[i * 2 + 1] * 3 + t[i * 2]) for i in reversed(range(10))]
+    return "".join(digits)
+
+def nonary_to_word(s: str) -> int:
+    """Преобразует девятеричную строку (до 10 цифр 0..8) в упакованное 20-тритное слово (u32)."""
+    clean = s.strip().rjust(10, "0")
+    if len(clean) > 10 or any(c not in "012345678" for c in clean):
+        raise ValueError(f"Некорректное девятеричное слово: {s}")
+    trits = []
+    for ch in reversed(clean):
+        d = int(ch)
+        trits.append(d % 3)
+        trits.append(d // 3)
+    return pack_word_from_trits(trits)
+
+def int_to_nonary(val: int) -> str:
+    """Переводит беззнаковое целое число в девятеричную строку (0..8)."""
+    if val <= 0:
+        return "0"
+    digits = []
+    while val > 0:
+        digits.append(str(val % 9))
+        val //= 9
+    return "".join(reversed(digits))
+
+def nonary_to_int(s: str) -> int:
+    """Переводит девятеричную строку (0..8) в беззнаковое целое число."""
+    return int(s.strip(), 9)

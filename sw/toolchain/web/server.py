@@ -1,3 +1,4 @@
+from ..core.ternary import word_to_nonary, int_to_nonary
 import glob, json, os, subprocess, webbrowser
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from pycparser import c_parser
@@ -41,11 +42,20 @@ def build_snapshot() -> dict:
     snap = session.target.get_state_dict()
     mem_map = session.target.cpu.mem if hasattr(session.target, "cpu") else session.target.cached_mem
     snap["target_key"] = session.active_key
-    snap["listing"] = session.listing
+    snap["pc_nonary"] = int_to_nonary(snap.get("pc", 0)).rjust(4, "0")
+    fmt_lst = []
+    for row in session.listing:
+        r = dict(row)
+        if r.get("addr") is not None and r["addr"] in mem_map:
+            a9 = int_to_nonary(r["addr"]).rjust(4, "0")
+            w9 = word_to_nonary(mem_map[r["addr"]])
+            r["prefix"] = f"[{a9}.{r.get('slot', 0)}] {w9}"
+        fmt_lst.append(r)
+    snap["listing"] = fmt_lst
     snap["c_lines"] = session.c_lines
     snap["cur_c_line"] = session.pc_to_cline.get(snap.get("pc", -1))
     snap["mem_dump"] = [
-        {"addr": a, "hex": f"0x{mem_map[a]:08X}", "disasm": disasm_word(mem_map[a])}
+        {"addr": a, "addr_non": int_to_nonary(a).rjust(4, "0"), "nonary": word_to_nonary(mem_map[a]), "disasm": disasm_word(mem_map[a])}
         for a in sorted(mem_map.keys())[:128]
     ]
     return snap
