@@ -23,12 +23,19 @@ create_bd_cell -type ip -vlnv xilinx.com:ip:proc_sys_reset:5.0 rst_clk_wiz_0_100
 create_bd_cell -type module -reference trv20_cdu trv20_cdu_0
 create_bd_cell -type module -reference trv20_tbus_adapter trv20_tbus_adapter_0
 create_bd_cell -type module -reference trv20_cpu trv20_cpu_0
+create_bd_cell -type module -reference trv20_tbus_fabric trv20_tbus_fabric_0
+create_bd_cell -type module -reference trv20_uart trv20_uart_0
 
 # 3. Прямая 20-тритная шина T-Bus-20: CPU <-> T-Bus-20 Adapter
-foreach sig {tbus_out tbus_in tbus_err tbus_as tbus_we tbus_valid tbus_ready} {
-    connect_bd_net [get_bd_pins trv20_cpu_0/$sig] [get_bd_pins trv20_tbus_adapter_0/$sig]
-    connect_bd_net [get_bd_pins trv20_cdu_0/cdu_$sig] [get_bd_pins trv20_tbus_adapter_0/cdu_$sig]
+foreach {p q} {out out in in err err as as we we valid valid ready ready} {
+    connect_bd_net [get_bd_pins trv20_cpu_0/tbus_$p] [get_bd_pins trv20_tbus_fabric_0/s0_$q]
+    connect_bd_net [get_bd_pins trv20_cdu_0/cdu_tbus_$p] [get_bd_pins trv20_tbus_fabric_0/s1_$q]
+    connect_bd_net [get_bd_pins trv20_tbus_fabric_0/m0_$q] [get_bd_pins trv20_tbus_adapter_0/tbus_$p]
+    connect_bd_net [get_bd_pins trv20_tbus_fabric_0/m2_$q] [get_bd_pins trv20_uart_0/tbus_$p]
 }
+create_bd_cell -type ip -vlnv xilinx.com:ip:xlconstant:1.1 xlconst_zero
+set_property -dict [list CONFIG.CONST_WIDTH {1} CONFIG.CONST_VAL {0}] [get_bd_cells xlconst_zero]
+connect_bd_net [get_bd_pins xlconst_zero/dout] [get_bd_pins trv20_tbus_adapter_0/cdu_tbus_valid]
 connect_bd_intf_net [get_bd_intf_pins trv20_cdu_0/m_cpu] [get_bd_intf_pins trv20_cpu_0/s_axi_dbg]
 
 # 4. Канал отладчика USB-UART (V18/V19)
@@ -42,7 +49,7 @@ connect_bd_intf_net [get_bd_intf_pins trv20_cdu_0/m_axis_tx] [get_bd_intf_pins u
 
 # 5. Стандартный AXI SmartConnect (T-Bus Adapter + CDU Mem + JTAG -> BRAM 64 КБ + UART + GPIO)
 create_bd_cell -type ip -vlnv xilinx.com:ip:smartconnect:1.0 smartconnect_0
-set_property -dict [list CONFIG.NUM_SI {2} CONFIG.NUM_MI {3}] [get_bd_cells smartconnect_0]
+set_property -dict [list CONFIG.NUM_SI {2} CONFIG.NUM_MI {2}] [get_bd_cells smartconnect_0]
 create_bd_cell -type ip -vlnv xilinx.com:ip:jtag_axi:1.2 jtag_axi_0
 
 create_bd_cell -type ip -vlnv xilinx.com:ip:blk_mem_gen:8.4 blk_mem_gen_0
@@ -51,12 +58,10 @@ create_bd_cell -type ip -vlnv xilinx.com:ip:axi_bram_ctrl:4.1 axi_bram_ctrl_0
 set_property -dict [list CONFIG.SINGLE_PORT_BRAM {1}] [get_bd_cells axi_bram_ctrl_0]
 connect_bd_intf_net [get_bd_intf_pins axi_bram_ctrl_0/BRAM_PORTA] [get_bd_intf_pins blk_mem_gen_0/BRAM_PORTA]
 
-create_bd_cell -type ip -vlnv xilinx.com:ip:axi_uartlite:2.0 axi_uartlite_0
-set_property -dict [list CONFIG.C_BAUDRATE {115200}] [get_bd_cells axi_uartlite_0]
 create_bd_port -dir I uart_cpu_rxd
 create_bd_port -dir O uart_cpu_txd
-connect_bd_net [get_bd_ports uart_cpu_rxd] [get_bd_pins axi_uartlite_0/rx]
-connect_bd_net [get_bd_ports uart_cpu_txd] [get_bd_pins axi_uartlite_0/tx]
+connect_bd_net [get_bd_ports uart_cpu_rxd] [get_bd_pins trv20_uart_0/uart_rxd]
+connect_bd_net [get_bd_ports uart_cpu_txd] [get_bd_pins trv20_uart_0/uart_txd]
 
 # LED[3:0] <- GPIO, LED[4] <- CDU Heartbeat
 create_bd_cell -type ip -vlnv xilinx.com:ip:axi_gpio:2.0 axi_gpio_0
@@ -76,10 +81,10 @@ set sys_clk [get_bd_pins clk_wiz_0/clk_out1]
 set periph_rst [get_bd_pins rst_clk_wiz_0_100M/peripheral_aresetn]
 set ic_rst [get_bd_pins rst_clk_wiz_0_100M/interconnect_aresetn]
 
-foreach pin {rst_clk_wiz_0_100M/slowest_sync_clk trv20_cpu_0/ap_clk trv20_cdu_0/clk trv20_tbus_adapter_0/clk uart_cdu_bridge_0/clk jtag_axi_0/aclk smartconnect_0/aclk axi_bram_ctrl_0/s_axi_aclk axi_uartlite_0/s_axi_aclk axi_gpio_0/s_axi_aclk} {
+foreach pin {rst_clk_wiz_0_100M/slowest_sync_clk trv20_cpu_0/ap_clk trv20_cdu_0/clk trv20_tbus_adapter_0/clk uart_cdu_bridge_0/clk jtag_axi_0/aclk smartconnect_0/aclk axi_bram_ctrl_0/s_axi_aclk trv20_tbus_fabric_0/clk trv20_uart_0/clk axi_gpio_0/s_axi_aclk} {
     connect_bd_net $sys_clk [get_bd_pins $pin]
 }
-foreach pin {trv20_cdu_0/rst_sys_n trv20_tbus_adapter_0/rst_n uart_cdu_bridge_0/rst_n jtag_axi_0/aresetn axi_bram_ctrl_0/s_axi_aresetn axi_uartlite_0/s_axi_aresetn axi_gpio_0/s_axi_aresetn} {
+foreach pin {trv20_cdu_0/rst_sys_n trv20_tbus_adapter_0/rst_n uart_cdu_bridge_0/rst_n jtag_axi_0/aresetn axi_bram_ctrl_0/s_axi_aresetn trv20_tbus_fabric_0/rst_n trv20_uart_0/rst_n axi_gpio_0/s_axi_aresetn} {
     connect_bd_net $periph_rst [get_bd_pins $pin]
 }
 connect_bd_net [get_bd_pins trv20_cdu_0/rst_cpu_n] [get_bd_pins trv20_cpu_0/ap_rst_n]
@@ -89,8 +94,7 @@ connect_bd_net $ic_rst [get_bd_pins smartconnect_0/aresetn]
 connect_bd_intf_net [get_bd_intf_pins trv20_tbus_adapter_0/m_axi] [get_bd_intf_pins smartconnect_0/S00_AXI]
 connect_bd_intf_net [get_bd_intf_pins jtag_axi_0/M_AXI] [get_bd_intf_pins smartconnect_0/S01_AXI]
 connect_bd_intf_net [get_bd_intf_pins smartconnect_0/M00_AXI] [get_bd_intf_pins axi_bram_ctrl_0/S_AXI]
-connect_bd_intf_net [get_bd_intf_pins smartconnect_0/M01_AXI] [get_bd_intf_pins axi_uartlite_0/S_AXI]
-connect_bd_intf_net [get_bd_intf_pins smartconnect_0/M02_AXI] [get_bd_intf_pins axi_gpio_0/S_AXI]
+connect_bd_intf_net [get_bd_intf_pins smartconnect_0/M01_AXI] [get_bd_intf_pins axi_gpio_0/S_AXI]
 
 assign_bd_address
 foreach space {/trv20_tbus_adapter_0/m_axi /jtag_axi_0/Data} {
@@ -98,8 +102,6 @@ foreach space {/trv20_tbus_adapter_0/m_axi /jtag_axi_0/Data} {
     set_property range  64K        [get_bd_addr_segs "$space/SEG_axi_bram_ctrl_0_Mem0"]
     set_property offset 0x00010000 [get_bd_addr_segs "$space/SEG_axi_gpio_0_Reg"]
     set_property range  4K         [get_bd_addr_segs "$space/SEG_axi_gpio_0_Reg"]
-    set_property offset 0x04060000 [get_bd_addr_segs "$space/SEG_axi_uartlite_0_Reg"]
-    set_property range  4K         [get_bd_addr_segs "$space/SEG_axi_uartlite_0_Reg"]
 }
 validate_bd_design
 save_bd_design
